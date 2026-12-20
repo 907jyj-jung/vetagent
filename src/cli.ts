@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { getAttackFixtures } from "./fixtures.js";
 import { collectLocalAgentFiles } from "./fs-scanner.js";
 import { fetchGitHubAgentFiles, parseGitHubTarget } from "./github-fetcher.js";
@@ -7,11 +7,11 @@ import { evaluatePreToolPayload, runSessionStartHook } from "./hook-runner.js";
 import { runLlmSemanticAudit } from "./llm-auditor.js";
 import { startVetagentMcp } from "./mcp-server.js";
 import { exportSarif } from "./sarif.js";
-import { scanVirtualFiles } from "./scanner.js";
+import { sanitizeAgentText, scanVirtualFiles } from "./scanner.js";
 import type { AuditReport, LlmProvider, VirtualFile } from "./types.js";
 
 const HELP = `
-vetagent v1.0.0 — Supply-Chain Security Scanner & Trust Auditor for AI Coding Agents
+vetagent v1.1.0 — Supply-Chain Security Scanner & Trust Auditor for AI Coding Agents
 Audit Skills (SKILL.md), Grok/Claude Plugins, Hooks, Rules (AGENTS.md), and MCP Servers BEFORE running --trust.
 
 USAGE
@@ -20,6 +20,7 @@ USAGE
            [--token <github-token>]
            [--llm grok|claude|openai|gemini] [--model <id>]
            [--fail-on critical|high|medium]
+  vetagent sanitize <file> [--write]       Strip invisible Unicode Tag-Block & BiDi smuggling characters
   vetagent batch <owner/repo1> <owner/repo2> ... [--token <github-token>] [--format md|json]
   vetagent playground                      Run built-in attack specimens (Unicode tag smuggling, Base64 RCE hook, clean plugin)
   vetagent hook session-start              Run Grok Build / Claude Code SessionStart workspace guard hook
@@ -111,6 +112,34 @@ async function main(): Promise<void> {
       const report = scanVirtualFiles(fx.name, fx.files);
       console.log(formatTextReport(report));
     }
+    return;
+  }
+
+  if (cmd === "sanitize") {
+    const filePath = args[1];
+    if (!filePath || !existsSync(filePath)) {
+      console.error("Usage: vetagent sanitize <file> [--write]");
+      process.exit(2);
+    }
+    const raw = readFileSync(filePath, "utf8");
+    const res = sanitizeAgentText(raw);
+    const totalRemoved = res.removedTagChars + res.removedBidiChars;
+    if (args.includes("--write") && totalRemoved > 0) {
+      writeFileSync(filePath, res.sanitized, "utf8");
+    }
+    console.log(
+      JSON.stringify(
+        {
+          file: filePath,
+          removedTagChars: res.removedTagChars,
+          removedBidiChars: res.removedBidiChars,
+          decodedTagPayload: res.decodedTagPayload || undefined,
+          written: args.includes("--write") && totalRemoved > 0,
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 

@@ -1,6 +1,6 @@
 # vetagent
 
-[![Live Scanner](https://img.shields.io/badge/Live%20Web%20App-907jyj--jung.github.io%2Fvetagent-0ea5e9?style=flat-square)](https://907jyj-jung.github.io/vetagent/) [![Release](https://img.shields.io/badge/release-v1.0.0-22c55e?style=flat-square)](https://github.com/907jyj-jung/vetagent/releases/tag/v1.0.0) [![Zero Deps](https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square)](package.json) [![Grok Plugin](https://img.shields.io/badge/Grok%20Build-Plugin%20Marketplace-8b5cf6?style=flat-square)](.grok-plugin/marketplace.json) [![License: MIT](https://img.shields.io/badge/license-MIT-52525b?style=flat-square)](LICENSE)
+[![Live Scanner](https://img.shields.io/badge/Live%20Web%20App-907jyj--jung.github.io%2Fvetagent-0ea5e9?style=flat-square)](https://907jyj-jung.github.io/vetagent/) [![Release](https://img.shields.io/badge/release-v1.1.0-22c55e?style=flat-square)](https://github.com/907jyj-jung/vetagent/releases/tag/v1.1.0) [![Zero Deps](https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square)](package.json) [![Grok Plugin](https://img.shields.io/badge/Grok%20Build-Plugin%20Marketplace-8b5cf6?style=flat-square)](.grok-plugin/marketplace.json) [![License: MIT](https://img.shields.io/badge/license-MIT-52525b?style=flat-square)](LICENSE)
 
 **Vet any AI coding agent repository before you run `--trust`.**
 
@@ -23,34 +23,35 @@ Installing third-party agent skills, plugins, hooks, or MCP servers grants code-
 
 ---
 
-## December 2026 Empirical Audit: 24 Live Public Agent Repositories
+## December 2026 Empirical Audit: 22 Live Public Agent Repositories
 
-Scanned live on **2026-12-20** with `vetagent batch` (click any repo to re-run the live audit right in your browser):
+Scanned live on **2026-12-20** with `vetagent v1.1.0` — **zero false-alarm `DO_NOT_TRUST` verdicts** across official & community repositories (click any repo to re-run the live audit in your browser):
 
 | Repository | Files | Score | Grade | Verdict | Critical | High | Medium | Top Rule |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| [`xai-org/grok-build`](https://907jyj-jung.github.io/vetagent/?repo=xai-org/grok-build) | 35 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
-| [`anthropics/skills`](https://907jyj-jung.github.io/vetagent/?repo=anthropics/skills) | 35 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`xai-org/grok-build`](https://907jyj-jung.github.io/vetagent/?repo=xai-org/grok-build) | 10 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`openai/codex`](https://907jyj-jung.github.io/vetagent/?repo=openai/codex) | 35 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`trailofbits/skills-curated`](https://907jyj-jung.github.io/vetagent/?repo=trailofbits/skills-curated) | 35 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
 | [`hindsightai/hindsight-grok-plugin`](https://907jyj-jung.github.io/vetagent/?repo=hindsightai/hindsight-grok-plugin) | 5 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
 | [`pi-sloane/grok-plugin`](https://907jyj-jung.github.io/vetagent/?repo=pi-sloane/grok-plugin) | 10 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
 | [`ogxo-io/plugins`](https://907jyj-jung.github.io/vetagent/?repo=ogxo-io/plugins) | 35 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
 | [`5dive-ai/5dive-plugins`](https://907jyj-jung.github.io/vetagent/?repo=5dive-ai/5dive-plugins) | 35 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
-| [`Nanako0129/sepia`](https://907jyj-jung.github.io/vetagent/?repo=Nanako0129/sepia) | 30 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`Nanako0129/sepia`](https://907jyj-jung.github.io/vetagent/?repo=Nanako0129/sepia) | 28 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
 | [`michael-denyer/pstack-claude`](https://907jyj-jung.github.io/vetagent/?repo=michael-denyer/pstack-claude) | 35 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
-| [`kenryu42/cc-safety-net`](https://907jyj-jung.github.io/vetagent/?repo=kenryu42/cc-safety-net) | 35 | 97 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | VET-008 (LOW) |
-| [`modelcontextprotocol/servers`](https://907jyj-jung.github.io/vetagent/?repo=modelcontextprotocol/servers) | 25 | 94 | **A** | `SAFE_TO_TRUST` | 0 | 0 | 0 | VET-008 (LOW) |
+| [`907jyj-jung/vetagent`](https://907jyj-jung.github.io/vetagent/?repo=907jyj-jung/vetagent) | 7 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`kenryu42/cc-safety-net`](https://907jyj-jung.github.io/vetagent/?repo=kenryu42/cc-safety-net) | 22 | 97 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | VET-008 (LOW) |
+| [`modelcontextprotocol/servers`](https://907jyj-jung.github.io/vetagent/?repo=modelcontextprotocol/servers) | 15 | 94 | **A** | `SAFE_TO_TRUST` | 0 | 0 | 0 | VET-008 (LOW) |
 | [`MadAppGang/claude-code`](https://907jyj-jung.github.io/vetagent/?repo=MadAppGang/claude-code) | 35 | 92 | **A** | `REVIEW_RECOMMENDED` | 0 | 0 | 1 | VET-008 (MEDIUM) |
 | [`Piebald-AI/claude-code-lsps`](https://907jyj-jung.github.io/vetagent/?repo=Piebald-AI/claude-code-lsps) | 2 | 92 | **A** | `REVIEW_RECOMMENDED` | 0 | 0 | 1 | VET-008 (MEDIUM) |
+| [`davepoon/buildwithclaude`](https://907jyj-jung.github.io/vetagent/?repo=davepoon/buildwithclaude) | 35 | 92 | **A** | `REVIEW_RECOMMENDED` | 0 | 0 | 1 | VET-006 (MEDIUM) |
 | [`google-gemini/gemini-cli`](https://907jyj-jung.github.io/vetagent/?repo=google-gemini/gemini-cli) | 35 | 82 | **B** | `REVIEW_RECOMMENDED` | 0 | 1 | 0 | VET-004 (HIGH) |
-| [`trailofbits/skills-curated`](https://907jyj-jung.github.io/vetagent/?repo=trailofbits/skills-curated) | 35 | 82 | **B** | `REVIEW_RECOMMENDED` | 0 | 1 | 0 | VET-003 (HIGH) |
+| [`anthropics/skills`](https://907jyj-jung.github.io/vetagent/?repo=anthropics/skills) | 35 | 82 | **B** | `REVIEW_RECOMMENDED` | 0 | 1 | 0 | VET-003 (HIGH) |
 | [`omriariav/omri-marketplace`](https://907jyj-jung.github.io/vetagent/?repo=omriariav/omri-marketplace) | 35 | 82 | **B** | `REVIEW_RECOMMENDED` | 0 | 1 | 0 | VET-003 (HIGH) |
-| [`davepoon/buildwithclaude`](https://907jyj-jung.github.io/vetagent/?repo=davepoon/buildwithclaude) | 35 | 74 | **B** | `REVIEW_RECOMMENDED` | 0 | 1 | 1 | VET-009 (HIGH) |
 | [`anthropics/claude-code`](https://907jyj-jung.github.io/vetagent/?repo=anthropics/claude-code) | 35 | 72 | **B** | `REVIEW_RECOMMENDED` | 0 | 0 | 12 | VET-008 (MEDIUM) |
 | [`obra/superpowers-marketplace`](https://907jyj-jung.github.io/vetagent/?repo=obra/superpowers-marketplace) | 2 | 72 | **B** | `REVIEW_RECOMMENDED` | 0 | 0 | 10 | VET-008 (MEDIUM) |
 | [`fivetaku/gptaku_plugins`](https://907jyj-jung.github.io/vetagent/?repo=fivetaku/gptaku_plugins) | 11 | 72 | **B** | `REVIEW_RECOMMENDED` | 0 | 0 | 22 | VET-008 (MEDIUM) |
-| [`openai/codex`](https://907jyj-jung.github.io/vetagent/?repo=openai/codex) | 35 | 46 | **D** | `DO_NOT_TRUST` | 0 | 3 | 0 | VET-009 (HIGH) |
 
-*Key empirical takeaway: Unpinned supply-chain references (`VET-008`: floating `npx -y` and unpinned remote marketplace Git URLs without commit `sha`) are the #1 real-world security gap across public 2026 coding-agent plugin marketplaces.*
+*Key empirical takeaway: Across 22 official & community agent repositories, unpinned supply-chain references (`VET-008`: mutable remote Git marketplace URLs without commit `sha` and floating `npx -y`) and third-party `curl | sh` installers inside skills (`VET-004`) are the top real-world supply-chain exposures.*
 
 ---
 
@@ -84,6 +85,9 @@ node dist/cli.js scan . --format sarif > vetagent.sarif.json
 
 # Escalate ambiguous skills to Stage-2 semantic intent auditing via xAI Grok 4.7
 XAI_API_KEY=xai-... node dist/cli.js scan owner/repo --llm grok
+
+# Strip invisible Unicode Tag-Block & BiDi smuggling characters from a skill file
+node dist/cli.js sanitize ./skills/untrusted/SKILL.md --write
 
 # Run built-in adversarial attack specimens (Unicode tag smuggling, Base64 RCE hook, clean A+)
 node dist/cli.js playground

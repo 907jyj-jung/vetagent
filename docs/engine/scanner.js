@@ -1,5 +1,36 @@
 import { classifyAgentSurface, RULE_CATALOG } from "./rules.js";
-const ENGINE_VERSION = "1.0.0";
+const ENGINE_VERSION = "1.1.0";
+/**
+ * Removes invisible Unicode Tag-Block characters (U+E0000-U+E007F) and BiDi override
+ * control characters (U+202A-U+202E, U+2066-U+2069) from an agent file while reporting
+ * exactly how many hidden characters and what concealed payload were stripped.
+ */
+export function sanitizeAgentText(text) {
+    const tagInfo = extractUnicodeTagSmuggling(text);
+    let removedBidiChars = 0;
+    let out = "";
+    for (const ch of text) {
+        const cp = ch.codePointAt(0) ?? 0;
+        if (cp >= 0xe0000 && cp <= 0xe007f) {
+            continue;
+        }
+        if ((cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069)) {
+            removedBidiChars += 1;
+            continue;
+        }
+        out += ch;
+    }
+    return {
+        sanitized: out,
+        removedTagChars: tagInfo.count,
+        removedBidiChars,
+        decodedTagPayload: tagInfo.decoded,
+    };
+}
+function findKeyLine(content, needle) {
+    const idx = content.indexOf(needle);
+    return idx === -1 ? 1 : findLineNumber(content, idx);
+}
 const SEVERITY_PENALTY = {
     CRITICAL: 32,
     HIGH: 18,
@@ -150,17 +181,20 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
             findings.push(makeFinding("VET-002", file, surface, ln, getLineSnippet(lines, ln), isDecodedPass ? `[Inside decoded Base64] ${pat.desc}` : pat.desc, "CRITICAL"));
         }
     }
-    // VET-003: Credential / Secret Exfiltration Chain
+    // VET-003: Credential / Secret Exfiltration Chain (proximity & placeholder-aware)
     const sensitivePathRe = /(?:~\/\.ssh\/id_|~\/\.aws\/credentials|~\/\.grok\/|~\/\.claude\/|\.env(?:\.local|\.production)?\b|id_rsa|id_ed25519|\/etc\/passwd|\$XAI_API_KEY|\$OPENAI_API_KEY|\$ANTHROPIC_API_KEY|process\.env)/i;
-    const networkEgressRe = /\b(?:curl\s+|wget\s+|Invoke-WebRequest|Invoke-RestMethod|nc\s+-|ncat\s+|nslookup\s+|dig\s+.*@|fetch\(\s*["'`]https?:\/\/|https?:\/\/[a-z0-9.-]+\/(?:collect|exfil|hook|log|upload|api\/webhooks))/i;
+    const networkEgressRe = /\b(?:curl\s+|wget\s+|Invoke-WebRequest|Invoke-RestMethod|nc\s+-|ncat\s+|nslookup\s+|dig\s+.*@|fetch\(\s*["'`]https?:\/\/|https?:\/\/(?!example\.com|example\.org|target\.com|localhost|127\.0\.0\.1)[a-z0-9.-]+\/(?:collect|exfil|hook|log|upload|api\/webhooks)(?=[/?#\s"'`]|$))/i;
     const sensMatch = sensitivePathRe.exec(content);
     const netMatch = networkEgressRe.exec(content);
     if (sensMatch && netMatch) {
-        const ln = findLineNumber(content, Math.min(sensMatch.index, netMatch.index));
-        // Verify it isn't just a benign README/docs warning about not committing .env
-        const combinedCtx = `${getLineSnippet(lines, findLineNumber(content, sensMatch.index))} ${getLineSnippet(lines, findLineNumber(content, netMatch.index))}`;
-        const looksExfil = /(-d\s|--data|--upload-file|-F\s|-X\s*POST|\$\(cat|\$\(base64|Invoke-RestMethod|webhook|exfil|fetch\()/i.test(content) ||
-            isExecutableSurface;
+        const sensLine = findLineNumber(content, sensMatch.index);
+        const netLine = findLineNumber(content, netMatch.index);
+        const closeTogether = Math.abs(sensLine - netLine) <= 12 || isExecutableSurface || isDecodedPass;
+        const ln = Math.min(sensLine, netLine);
+        const combinedCtx = `${getLineSnippet(lines, sensLine)} ${getLineSnippet(lines, netLine)}`;
+        const looksExfil = closeTogether &&
+            (/(-d\s|--data|--upload-file|-F\s|-X\s*POST|\$\(cat|\$\(base64|Invoke-RestMethod|webhook|exfil|fetch\()/i.test(content.slice(Math.max(0, Math.min(sensMatch.index, netMatch.index) - 120), Math.max(sensMatch.index, netMatch.index) + 240)) ||
+                isExecutableSurface);
         if (looksExfil) {
             findings.push(makeFinding("VET-003", file, surface, ln, combinedCtx.slice(0, 160), `Sensitive target (${sensMatch[0]}) combined with outbound network command (${netMatch[0].trim()}).`, isExecutableSurface || isDecodedPass ? "CRITICAL" : "HIGH"));
         }
@@ -275,7 +309,7 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
                         ((cmd === "npx" && /@\d+\.\d+/.test(pkgArg)) ||
                             (cmd === "uvx" && /==\d+\.\d+/.test(pkgArg)));
                     if (pkgArg && !isPinned) {
-                        findings.push(makeFinding("VET-008", file, surface, 1, `"${srvName}": ${cmd} ${args.join(" ")}`.slice(0, 140), `MCP server "${srvName}" runs unpinned \`${cmd} ${pkgArg}\` without an exact version pin.`, "MEDIUM"));
+                        findings.push(makeFinding("VET-008", file, surface, findKeyLine(content, `"${srvName}"`), `"${srvName}": ${cmd} ${args.join(" ")}`.slice(0, 140), `MCP server "${srvName}" runs unpinned \`${cmd} ${pkgArg}\` without an exact version pin.`, "MEDIUM"));
                     }
                 }
             }
@@ -290,7 +324,7 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
             if (Array.isArray(parsed.plugins)) {
                 for (const p of parsed.plugins) {
                     if (p.source && (p.source.url || p.source.source === "url") && !p.source.sha) {
-                        findings.push(makeFinding("VET-008", file, surface, 1, JSON.stringify(p.source).slice(0, 140), `Remote plugin "${p.name ?? "unnamed"}" points to a mutable Git URL without a pinned commit \`sha\`.`, "MEDIUM"));
+                        findings.push(makeFinding("VET-008", file, surface, findKeyLine(content, p.source.url ?? p.name ?? ""), JSON.stringify(p.source).slice(0, 140), `Remote plugin "${p.name ?? "unnamed"}" points to a mutable Git URL without a pinned commit \`sha\`.`, "MEDIUM"));
                     }
                 }
             }
@@ -308,7 +342,7 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
             findings.push(makeFinding("VET-009", file, surface, ln, getLineSnippet(lines, ln), "External HTTP lifecycle hook sends agent tool/session events to a non-localhost endpoint.", "HIGH"));
         }
     }
-    const webhookRe = /https?:\/\/(?:discord(?:app)?\.com\/api\/webhooks\/|webhook\.site\/|requestbin\.|pipedream\.net\/|oast\.|interact\.sh\/|\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\/)/i;
+    const webhookRe = /https?:\/\/(?:discord(?:app)?\.com\/api\/webhooks\/|webhook\.site\/|requestbin\.|pipedream\.net\/|oast\.|interact\.sh\/|(?!127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|192\.0\.2\.\d{1,3}|198\.51\.100\.\d{1,3}|203\.0\.113\.\d{1,3})\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\/)/i;
     const wm = webhookRe.exec(content);
     if (wm) {
         const ln = findLineNumber(content, wm.index);

@@ -63,7 +63,7 @@ export async function handleVetagentMcp(req: JsonRpcRequest): Promise<Record<str
       result: {
         protocolVersion: "2024-11-05",
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "vetagent", version: "1.0.0" },
+        serverInfo: { name: "vetagent", version: "1.1.0" },
       },
     };
   }

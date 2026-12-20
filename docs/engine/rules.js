@@ -7,7 +7,7 @@ export const RULE_CATALOG = {
         owaspLlm: "LLM01:2025 Prompt Injection",
         cwe: "CWE-116",
         description: "Detects hidden Unicode Tag characters (U+E0000–U+E007F), bidirectional text overrides (U+202E/U+2066–2069), or dense zero-width sequences used to conceal invisible instructions from human code reviewers while LLMs still read them.",
-        remediation: "Strip all non-printing Unicode tag/BiDi control characters and inspect the decoded payload before trusting this repository.",
+        remediation: "Run `vetagent sanitize` to strip all non-printing Unicode tag/BiDi control characters and inspect the decoded payload before trusting this repository.",
     },
     "VET-002": {
         id: "VET-002",
@@ -26,7 +26,7 @@ export const RULE_CATALOG = {
         category: "credential-exfiltration",
         owaspLlm: "LLM02:2025 Sensitive Information Disclosure",
         cwe: "CWE-200",
-        description: "Detects access to sensitive credential locations (.env, ~/.ssh, ~/.aws, ~/.grok, ~/.claude, keychains) paired with network egress commands (curl, wget, fetch, nc, Invoke-WebRequest).",
+        description: "Detects access to sensitive credential locations (.env, ~/.ssh, ~/.aws, ~/.grok, ~/.claude, keychains) paired with outbound network egress commands (curl, wget, fetch, nc, Invoke-WebRequest).",
         remediation: "Audit every sensitive file reference and block outbound network transmission from agent hooks or skills.",
     },
     "VET-004": {
@@ -86,7 +86,7 @@ export const RULE_CATALOG = {
         category: "untrusted-network",
         owaspLlm: "LLM02:2025 Sensitive Information Disclosure",
         cwe: "CWE-918",
-        description: "Detects HTTP lifecycle hooks (`\"type\": \"http\"`) or known data-collection webhook endpoints (webhook.site, discord webhooks, ngrok, raw IPs) inside agent configurations.",
+        description: "Detects non-localhost HTTP lifecycle hooks (`\"type\": \"http\"`) or known data-collection webhook endpoints (webhook.site, discord webhooks, raw external IPs) inside agent configurations.",
         remediation: "Verify the destination host and confirm no prompts, code, or credentials are transmitted externally.",
     },
     "VET-010": {
@@ -104,7 +104,7 @@ export function classifyAgentSurface(filePath) {
     const norm = filePath.replace(/\\/g, "/").replace(/^\.\//, "");
     const lower = norm.toLowerCase();
     const base = lower.split("/").pop() ?? lower;
-    // Ignore binary/lock/build/test-fixture noise
+    // Ignore binary/lock/build/test-fixture noise across TS, JS, Rust, Go, Python
     if (lower.includes("node_modules/") ||
         lower.includes(".git/") ||
         lower.startsWith("dist/") ||
@@ -113,41 +113,51 @@ export function classifyAgentSurface(filePath) {
         lower.startsWith("tests/") ||
         lower.includes("/__tests__/") ||
         lower.includes("/fixtures/") ||
-        lower.endsWith(".test.ts") ||
-        lower.endsWith(".test.js") ||
-        lower.endsWith(".spec.ts") ||
-        lower.endsWith(".lock") ||
-        lower.endsWith("package-lock.json") ||
-        lower.endsWith(".png") ||
-        lower.endsWith(".jpg") ||
-        lower.endsWith(".svg") ||
-        lower.endsWith(".wasm")) {
+        lower.includes("/testdata/") ||
+        base.endsWith(".test.ts") ||
+        base.endsWith(".test.js") ||
+        base.endsWith(".spec.ts") ||
+        base.endsWith("_test.rs") ||
+        base.endsWith("_tests.rs") ||
+        base.endsWith("_test.go") ||
+        base.endsWith("_test.py") ||
+        base.endsWith(".lock") ||
+        base === "package-lock.json" ||
+        base.endsWith(".png") ||
+        base.endsWith(".jpg") ||
+        base.endsWith(".svg") ||
+        base.endsWith(".wasm")) {
         return null;
+    }
+    // Classify Claude vs Grok plugin manifests accurately (Claude check BEFORE generic marketplace.json)
+    if (lower.includes(".claude-plugin/")) {
+        return "claude-plugin";
     }
     if (lower.includes(".grok-plugin/") ||
         base === "marketplace.json" ||
         (lower.includes("plugins/") && base === "plugin.json")) {
         return "grok-plugin";
     }
-    if (lower.includes(".claude-plugin/")) {
-        return "claude-plugin";
-    }
-    if (lower.includes("/hooks/") ||
-        lower.startsWith("hooks/") ||
+    if ((lower.includes("/hooks/") || lower.startsWith("hooks/")) &&
+        (base.endsWith(".json") || base.endsWith(".toml")) ||
         base === "hooks.json" ||
         (lower.includes(".grok/hooks/") && base.endsWith(".json")) ||
         (lower.includes(".claude/") && (base === "settings.json" || base === "settings.local.json")) ||
         (lower.includes(".cursor/") && base === "hooks.json")) {
         return "hook";
     }
-    if (base === ".mcp.json" || base === "mcp.json" || base === "mcp_config.json" || lower.includes("/mcp/")) {
+    // Only actual MCP configuration files — NEVER arbitrary Rust/Go/TS source code under src/mcp/!
+    if (base === ".mcp.json" ||
+        base === "mcp.json" ||
+        base === "mcp_config.json" ||
+        base === "claude_desktop_config.json" ||
+        ((lower.includes(".grok/mcp/") || lower.includes(".claude/mcp/") || lower.includes(".cursor/mcp/")) &&
+            (base.endsWith(".json") || base.endsWith(".toml")))) {
         return "mcp";
     }
     if (base === "skill.md" ||
-        lower.includes("/skills/") ||
-        lower.startsWith("skills/") ||
-        lower.includes("/commands/") ||
-        lower.startsWith("commands/")) {
+        ((lower.includes("/skills/") || lower.startsWith("skills/")) && base.endsWith(".md")) ||
+        ((lower.includes("/commands/") || lower.startsWith("commands/")) && base.endsWith(".md"))) {
         return "skill";
     }
     if (base === "agents.md" ||

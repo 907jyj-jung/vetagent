@@ -1,6 +1,6 @@
 {
   "name": "vetagent",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Supply-chain security scanner & trust auditor for AI coding agent skills, plugins, hooks, rules, and MCP servers (Grok Build, Claude Code, Codex, Cursor). Zero runtime dependencies, live browser GitHub repo auditor, SARIF 2.1.0, and native Grok plugin.",
   "type": "module",
   "main": "dist/index.js",

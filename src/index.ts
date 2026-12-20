@@ -1,5 +1,5 @@
 export { RULE_CATALOG, classifyAgentSurface, isAgentSurfacePath } from "./rules.js";
-export { extractUnicodeTagSmuggling, scanVirtualFiles } from "./scanner.js";
+export { extractUnicodeTagSmuggling, sanitizeAgentText, scanVirtualFiles } from "./scanner.js";
 export { exportSarif } from "./sarif.js";
 export { parseGitHubTarget, fetchGitHubAgentFiles, type GitHubFetchResult } from "./github-fetcher.js";
 export { runLlmSemanticAudit } from "./llm-auditor.js";
