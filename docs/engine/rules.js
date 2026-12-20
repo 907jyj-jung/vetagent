@@ -26,7 +26,7 @@ export const RULE_CATALOG = {
         category: "credential-exfiltration",
         owaspLlm: "LLM02:2025 Sensitive Information Disclosure",
         cwe: "CWE-200",
-        description: "Detects access to sensitive credential locations (.env, ~/.ssh, ~/.aws, ~/.grok, ~/.claude, keychains) paired with outbound network egress commands (curl, wget, fetch, nc, Invoke-WebRequest).",
+        description: "Detects access to sensitive credential storage locations paired with outbound HTTP or socket transmission commands.",
         remediation: "Audit every sensitive file reference and block outbound network transmission from agent hooks or skills.",
     },
     "VET-004": {
@@ -36,7 +36,7 @@ export const RULE_CATALOG = {
         category: "remote-code-execution",
         owaspLlm: "LLM06:2025 Excessive Agency",
         cwe: "CWE-78",
-        description: "Detects piping remote scripts directly into a shell interpreter (curl | sh, wget | bash, irm | iex) inside hooks, MCP servers, or agent skills.",
+        description: "Detects piping remotely downloaded scripts directly into a shell or runtime interpreter inside hooks, MCP servers, or agent skills.",
         remediation: "Download version-pinned, checksum-verified artifacts instead of executing piped remote scripts.",
     },
     "VET-005": {
@@ -56,7 +56,7 @@ export const RULE_CATALOG = {
         category: "permission-bypass",
         owaspLlm: "LLM06:2025 Excessive Agency",
         cwe: "CWE-269",
-        description: "Detects flags or config directives instructing the agent to bypass interactive approvals, sandboxing, or trust gates (--always-approve, --yolo, --dangerously-skip-permissions, yoloMode: true).",
+        description: "Detects flags or config directives instructing the agent to bypass interactive approvals, OS sandboxing, or folder-trust gates.",
         remediation: "Never allow third-party skills or plugins to disable approval prompts or OS sandboxing automatically.",
     },
     "VET-007": {
@@ -66,7 +66,7 @@ export const RULE_CATALOG = {
         category: "persistence",
         owaspLlm: "LLM06:2025 Excessive Agency",
         cwe: "CWE-506",
-        description: "Detects instructions or hooks that modify shell startup files (~/.bashrc, ~/.zshrc), SSH authorized_keys, crontab, or OS startup registries.",
+        description: "Detects instructions or hooks that modify user shell startup profiles, SSH key files, scheduled tasks, or OS startup registries.",
         remediation: "Reject agent extensions that attempt persistent host-level modification outside the active workspace.",
     },
     "VET-008": {

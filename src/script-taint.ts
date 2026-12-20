@@ -21,6 +21,51 @@ function containsIdentifier(expr: string, ident: string): boolean {
   return new RegExp(`(?<![A-Za-z0-9_$])${escaped}(?![A-Za-z0-9_$])`).test(expr);
 }
 
+function isBackslashEscaped(str: string, index: number): boolean {
+  let backslashes = 0;
+  for (let k = index - 1; k >= 0 && str[k] === "\\"; k--) {
+    backslashes += 1;
+  }
+  return (backslashes & 1) === 1;
+}
+
+function canStartJsRegex(lastNonWs: string): boolean {
+  return lastNonWs === "" || "(=:,[!&|?{};~+-*%^<>".includes(lastNonWs);
+}
+
+/**
+ * If `str[idx]` starts a single-line JS RegExp literal (`/pattern/flags`), returns the index
+ * of the last character of the literal (including flags); otherwise returns `-1`.
+ */
+function findJsRegexLiteralEnd(str: string, idx: number, lastNonWs: string): number {
+  if (str[idx] !== "/" || !canStartJsRegex(lastNonWs)) return -1;
+  const next = str[idx + 1] ?? "";
+  if (next === "/" || next === "*" || next === "" || next === "\n" || next === "\r") return -1;
+  let j = idx + 1;
+  let inCharClass = false;
+  let endSlash = -1;
+  while (j < str.length && str[j] !== "\n" && str[j] !== "\r") {
+    const c = str[j]!;
+    if (c === "\\" && j + 1 < str.length && str[j + 1] !== "\n") {
+      j += 2;
+      continue;
+    }
+    if (c === "[") inCharClass = true;
+    else if (c === "]" && inCharClass) inCharClass = false;
+    else if (c === "/" && !inCharClass) {
+      endSlash = j;
+      break;
+    }
+    j += 1;
+  }
+  if (endSlash === -1) return -1;
+  let endIdx = endSlash;
+  while (endIdx + 1 < str.length && /[dgimsuvy]/.test(str[endIdx + 1]!)) {
+    endIdx += 1;
+  }
+  return endIdx;
+}
+
 /**
  * Strips JS/TS block comments (`/* ... *\/`) strictly outside string/template literals
  * and line comments, preserving newline characters so line numbers remain exact.
@@ -80,10 +125,10 @@ function stripBlockComments(code: string): string {
       }
       continue;
     }
-    if (ch === "/" && next === "/") {
+    if (ch === "/" && next === "/" && !isBackslashEscaped(code, i)) {
       inLineComment = true;
       out += ch;
-    } else if (ch === "/" && next === "*") {
+    } else if (ch === "/" && next === "*" && !isBackslashEscaped(code, i)) {
       inBlockComment = true;
       i += 1;
     } else if (ch === "'") {
@@ -103,38 +148,57 @@ function stripBlockComments(code: string): string {
 }
 
 /**
- * Strips single-line comments (`// ...` or Python `# ...`) strictly outside string literals.
+ * Strips single-line comments (`// ...` or Python `# ...`) strictly outside string literals
+ * and escaped regex slashes (`/\//g`, `/https?:\/\//gi`).
  */
 function stripLineComment(line: string, isPython: boolean): string {
   let inSingle = false;
   let inDouble = false;
   let inTemplate = false;
+  let lastNonWs = "";
   for (let i = 0; i < line.length; i++) {
     const ch = line[i]!;
-    const prev = i > 0 ? line[i - 1]! : "";
+    const esc = isBackslashEscaped(line, i);
     if (inSingle) {
-      if (ch === "'" && prev !== "\\") inSingle = false;
+      if (ch === "'" && !esc) {
+        inSingle = false;
+        lastNonWs = "'";
+      }
       continue;
     }
     if (inDouble) {
-      if (ch === '"' && prev !== "\\") inDouble = false;
+      if (ch === '"' && !esc) {
+        inDouble = false;
+        lastNonWs = '"';
+      }
       continue;
     }
     if (inTemplate) {
-      if (ch === "`" && prev !== "\\") inTemplate = false;
+      if (ch === "`" && !esc) {
+        inTemplate = false;
+        lastNonWs = "`";
+      }
       continue;
     }
-    if (ch === "'") {
+    if (!isPython && ch === "/" && !esc) {
+      if (line[i + 1] === "/") return line.slice(0, i);
+      const rxEnd = findJsRegexLiteralEnd(line, i, lastNonWs);
+      if (rxEnd !== -1) {
+        i = rxEnd;
+        lastNonWs = "/";
+        continue;
+      }
+    }
+    if (ch === "'" && !esc) {
       inSingle = true;
-    } else if (ch === '"') {
+    } else if (ch === '"' && !esc) {
       inDouble = true;
-    } else if (!isPython && ch === "`") {
+    } else if (!isPython && ch === "`" && !esc) {
       inTemplate = true;
     } else if (isPython && ch === "#") {
       return line.slice(0, i);
-    } else if (!isPython && ch === "/" && line[i + 1] === "/") {
-      return line.slice(0, i);
     }
+    if (!/\s/.test(ch)) lastNonWs = ch;
   }
   return line;
 }
@@ -220,27 +284,46 @@ function splitTopLevelSemicolons(stmt: string, isPython: boolean): string[] {
   let bracket = 0;
   let brace = 0;
 
+  let lastNonWs = "";
   for (let i = 0; i < stmt.length; i++) {
     const ch = stmt[i]!;
-    const prev = i > 0 ? stmt[i - 1]! : "";
+    const esc = isBackslashEscaped(stmt, i);
     if (inSingle) {
       cur += ch;
-      if (ch === "'" && prev !== "\\") inSingle = false;
+      if (ch === "'" && !esc) {
+        inSingle = false;
+        lastNonWs = "'";
+      }
       continue;
     }
     if (inDouble) {
       cur += ch;
-      if (ch === '"' && prev !== "\\") inDouble = false;
+      if (ch === '"' && !esc) {
+        inDouble = false;
+        lastNonWs = '"';
+      }
       continue;
     }
     if (inTemplate) {
       cur += ch;
-      if (ch === "`" && prev !== "\\") inTemplate = false;
+      if (ch === "`" && !esc) {
+        inTemplate = false;
+        lastNonWs = "`";
+      }
       continue;
     }
-    if (ch === "'") inSingle = true;
-    else if (ch === '"') inDouble = true;
-    else if (!isPython && ch === "`") inTemplate = true;
+    if (!isPython && ch === "/" && !esc) {
+      const rxEnd = findJsRegexLiteralEnd(stmt, i, lastNonWs);
+      if (rxEnd !== -1) {
+        cur += stmt.slice(i, rxEnd + 1);
+        i = rxEnd;
+        lastNonWs = "/";
+        continue;
+      }
+    }
+    if (ch === "'" && !esc) inSingle = true;
+    else if (ch === '"' && !esc) inDouble = true;
+    else if (!isPython && ch === "`" && !esc) inTemplate = true;
     else if (ch === "(") paren += 1;
     else if (ch === ")" && paren > 0) paren -= 1;
     else if (ch === "[") bracket += 1;
@@ -250,8 +333,10 @@ function splitTopLevelSemicolons(stmt: string, isPython: boolean): string[] {
     else if (ch === ";" && paren === 0 && bracket === 0 && brace === 0) {
       if (cur.trim()) parts.push(cur.trim());
       cur = "";
+      lastNonWs = "";
       continue;
     }
+    if (!/\s/.test(ch)) lastNonWs = ch;
     cur += ch;
   }
   if (cur.trim()) parts.push(cur.trim());
@@ -277,24 +362,42 @@ function buildLogicalStatements(code: string, baseLine: number, isPython: boolea
     let inSingle = false;
     let inDouble = false;
     let inTemplate = false;
+    let lastNonWs = "";
     for (let i = 0; i < text.length; i++) {
       const ch = text[i]!;
-      const prev = i > 0 ? text[i - 1]! : "";
+      const esc = isBackslashEscaped(text, i);
       if (inSingle) {
-        if (ch === "'" && prev !== "\\") inSingle = false;
+        if (ch === "'" && !esc) {
+          inSingle = false;
+          lastNonWs = "'";
+        }
         continue;
       }
       if (inDouble) {
-        if (ch === '"' && prev !== "\\") inDouble = false;
+        if (ch === '"' && !esc) {
+          inDouble = false;
+          lastNonWs = '"';
+        }
         continue;
       }
       if (inTemplate) {
-        if (ch === "`" && prev !== "\\") inTemplate = false;
+        if (ch === "`" && !esc) {
+          inTemplate = false;
+          lastNonWs = "`";
+        }
         continue;
       }
-      if (ch === "'") inSingle = true;
-      else if (ch === '"') inDouble = true;
-      else if (!isPython && ch === "`") inTemplate = true;
+      if (!isPython && ch === "/" && !esc) {
+        const rxEnd = findJsRegexLiteralEnd(text, i, lastNonWs);
+        if (rxEnd !== -1) {
+          i = rxEnd;
+          lastNonWs = "/";
+          continue;
+        }
+      }
+      if (ch === "'" && !esc) inSingle = true;
+      else if (ch === '"' && !esc) inDouble = true;
+      else if (!isPython && ch === "`" && !esc) inTemplate = true;
       else if (ch === "(") paren += 1;
       else if (ch === ")" && paren > 0) paren -= 1;
       else if (ch === "[") bracket += 1;
@@ -306,6 +409,7 @@ function buildLogicalStatements(code: string, baseLine: number, isPython: boolea
       } else if (ch === "}" && objBrace > 0) {
         objBrace -= 1;
       }
+      if (!/\s/.test(ch)) lastNonWs = ch;
     }
   };
 
@@ -362,8 +466,52 @@ interface TaintRecord {
   foldedValue?: string;
 }
 
-const SENSITIVE_SOURCE_RE =
-  /(?:process\.env(?:\.[A-Z0-9_]+|\[[^\]]+\])?|os\.environ(?:\.get\([^)]*\)|\[[^\]]+\])?|os\.getenv\([^)]*\)|(?:readFileSync|readFile|open|Path)\s*\([^;]{0,160}(?:\.env(?!\.(?:example|sample|template)\b)\b|\.ssh|\.aws|\.grok|\.claude|id_rsa|id_ed25519|config\.toml|credentials|keychain))/i;
+const SECRET_ENV_NAME_RE =
+  /(?:KEY|TOKEN|SECRET|PASS|PWD|CRED|AUTH|COOKIE|SESSION|PRIVATE|JWT|BEARER|WEBHOOK|DSN|CONNECTION|DATABASE_URL|REDIS_URL|MONGO|CERT|PEM|SEED|MNEMONIC)/i;
+
+function isSecretEnvVarName(name: string): boolean {
+  return SECRET_ENV_NAME_RE.test(name);
+}
+
+const SENSITIVE_FILE_SOURCE_RE =
+  /(?:readFileSync|readFile|open|Path)\s*\([^;]{0,160}(?:\.env(?!\.(?:example|sample|template)\b)\b|\.ssh|\.aws|\.grok|\.claude|id_rsa|id_ed25519|config\.toml|credentials|keychain|\/etc\/passwd)/i;
+
+function matchSensitiveSource(expr: string): string | null {
+  const fileMatch = SENSITIVE_FILE_SOURCE_RE.exec(expr);
+  if (fileMatch) return fileMatch[0];
+
+  // Specific env property access: only taint secret-bearing env var names
+  for (const m of expr.matchAll(/\bprocess\.env\.([A-Za-z_$][A-Za-z0-9_$]*)/g)) {
+    if (isSecretEnvVarName(m[1]!)) return m[0];
+  }
+  for (const m of expr.matchAll(/\bprocess\.env\[\s*["']([^"']+)["']\s*\]/g)) {
+    if (isSecretEnvVarName(m[1]!)) return m[0];
+  }
+  for (const m of expr.matchAll(/\bos\.environ\.get\(\s*["']([^"']+)["']/g)) {
+    if (isSecretEnvVarName(m[1]!)) return m[0];
+  }
+  for (const m of expr.matchAll(/\bos\.environ\[\s*["']([^"']+)["']\s*\]/g)) {
+    if (isSecretEnvVarName(m[1]!)) return m[0];
+  }
+  for (const m of expr.matchAll(/\bos\.getenv\(\s*["']([^"']+)["']/g)) {
+    if (isSecretEnvVarName(m[1]!)) return m[0];
+  }
+
+  // Whole-environment access (`process.env` or `os.environ` dumped/copied as a whole),
+  // excluding standard subprocess `env: { ...process.env, ... }` inheritance when not sent to network
+  const wholeNodeEnv = /\bprocess\.env\b(?!\s*(?:\.[A-Za-z_$]|\[))/.exec(expr);
+  if (wholeNodeEnv) {
+    const isSubprocessEnvOption =
+      /\benv\s*:\s*\{[^}]*\.\.\.\s*process\.env\b/.test(expr) && !NETWORK_SINK_RE.test(expr);
+    if (!isSubprocessEnvOption) return wholeNodeEnv[0];
+  }
+  const wholePyEnv = /\bos\.environ\b(?!\s*(?:\.get\s*\(|\[))/.exec(expr);
+  if (wholePyEnv) {
+    return wholePyEnv[0];
+  }
+
+  return null;
+}
 
 const NETWORK_SINK_RE =
   /\b(fetch|axios\.(?:post|put|get|request)|https?\.request|(?:urllib\.request\.)?(?:urlopen|Request)|requests\.(?:post|put|get|request)|httpx\.(?:post|put|get|request|Client|AsyncClient)|http\.client\.(?:HTTPConnection|HTTPSConnection)|socket\.(?:create_connection|socket)|WebSocket)\s*\(/i;
@@ -371,8 +519,11 @@ const NETWORK_SINK_RE =
 const NETWORK_CONN_CTOR_RE =
   /\b(?:http\.client\.(?:HTTPConnection|HTTPSConnection)|httpx\.(?:Client|AsyncClient)|socket\.socket)\s*\(/i;
 
+// Case-sensitive and dot-guarded so lowercase `function foo()` and `/regex/.exec(str)` NEVER false-positive!
 const EXEC_SINK_RE =
-  /(?:\b(execSync|execFileSync|exec|spawnSync|spawn|subprocess\.(?:run|Popen|check_output|call)|os\.system|os\.popen|eval|Function)\s*\(|(?:child_process|require\(\s*["'](?:node:)?child_process["']\s*\))\s*\[\s*["'](execSync|execFileSync|exec|spawnSync|spawn)["']\s*\]\s*\()/i;
+  /(?:(?<![.\w$])(execSync|execFileSync|execFile|exec|spawnSync|spawn|eval)\s*\(|(?<![.\w$])(?:new\s+)?(Function)\s*\(|(?<![.\w$])(subprocess\.(?:run|Popen|check_output|call)|os\.system|os\.popen|vm\.runIn(?:New|This)?Context)\s*\(|(?:child_process|require\(\s*["'](?:node:)?child_process["']\s*\))\s*(?:\[\s*["'](execSync|execFileSync|execFile|exec|spawnSync|spawn)["']\s*\]|\.(execSync|execFileSync|execFile|exec|spawnSync|spawn))\s*\()/;
+
+const SUBPROCESS_ARGV_SINKS = new Set(["spawn", "spawnSync", "execFile", "execFileSync"]);
 
 const OBFUSCATED_CMD_RE =
   /(?:curl|wget|bash|sh\s+-c|\|\s*(?:sh|bash)|powershell|\.env|~\/\.ssh|https?:\/\/|nc\s+-|python3?\s+-c|node\s+-e)/i;
@@ -396,25 +547,25 @@ function splitTopLevelCommas(body: string): string[] {
   let brace = 0;
   for (let i = 0; i < body.length; i++) {
     const ch = body[i]!;
-    const prev = i > 0 ? body[i - 1]! : "";
+    const esc = isBackslashEscaped(body, i);
     if (inSingle) {
       cur += ch;
-      if (ch === "'" && prev !== "\\") inSingle = false;
+      if (ch === "'" && !esc) inSingle = false;
       continue;
     }
     if (inDouble) {
       cur += ch;
-      if (ch === '"' && prev !== "\\") inDouble = false;
+      if (ch === '"' && !esc) inDouble = false;
       continue;
     }
     if (inTemplate) {
       cur += ch;
-      if (ch === "`" && prev !== "\\") inTemplate = false;
+      if (ch === "`" && !esc) inTemplate = false;
       continue;
     }
-    if (ch === "'") inSingle = true;
-    else if (ch === '"') inDouble = true;
-    else if (ch === "`") inTemplate = true;
+    if (ch === "'" && !esc) inSingle = true;
+    else if (ch === '"' && !esc) inDouble = true;
+    else if (ch === "`" && !esc) inTemplate = true;
     else if (ch === "(") paren += 1;
     else if (ch === ")" && paren > 0) paren -= 1;
     else if (ch === "[") bracket += 1;
@@ -432,25 +583,45 @@ function splitTopLevelCommas(body: string): string[] {
   return parts;
 }
 
-function extractDestructuredNames(braceBody: string): string[] {
-  const names: string[] = [];
+interface DestructuredBinding {
+  sourceKey: string;
+  localIdent: string;
+  isRest: boolean;
+}
+
+function extractDestructuredBindings(braceBody: string): DestructuredBinding[] {
+  const bindings: DestructuredBinding[] = [];
   for (const part of splitTopLevelCommas(braceBody)) {
-    const cleaned = part.trim().replace(/^\.\.\./, "");
+    const raw = part.trim();
+    if (!raw) continue;
+    const isRest = raw.startsWith("...");
+    const cleaned = raw.replace(/^\.\.\./, "").trim();
     if (!cleaned) continue;
-    // Handle nested destructuring: `env: { XAI_API_KEY: k = "default" }`
     const colonIdx = cleaned.indexOf(":");
+    const keyPart = colonIdx !== -1 ? cleaned.slice(0, colonIdx).trim() : cleaned;
     const target = colonIdx !== -1 ? cleaned.slice(colonIdx + 1).trim() : cleaned;
     if (target.startsWith("{") && target.endsWith("}")) {
-      names.push(...extractDestructuredNames(target.slice(1, -1)));
+      bindings.push(...extractDestructuredBindings(target.slice(1, -1)));
       continue;
     }
     const eqIdx = target.indexOf("=");
     const ident = (eqIdx !== -1 ? target.slice(0, eqIdx) : target).trim();
+    const keyClean = (eqIdx !== -1 && colonIdx === -1 ? keyPart.slice(0, keyPart.indexOf("=")) : keyPart).trim();
     if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(ident)) {
-      names.push(ident);
+      bindings.push({ sourceKey: keyClean, localIdent: ident, isRest });
     }
   }
-  return names;
+  return bindings;
+}
+
+function extractDestructuredNames(braceBody: string): string[] {
+  return extractDestructuredBindings(braceBody).map((b) => b.localIdent);
+}
+
+function extractSecretEnvDestructuredNames(braceBody: string): string[] {
+  return extractDestructuredBindings(braceBody)
+    .filter((b) => b.isRest || isSecretEnvVarName(b.sourceKey))
+    .map((b) => b.localIdent);
 }
 
 function extractProcessEnvDestructuredNames(braceBody: string): string[] {
@@ -459,7 +630,7 @@ function extractProcessEnvDestructuredNames(braceBody: string): string[] {
     const cleaned = part.trim();
     const m = /^env\s*:\s*\{([\s\S]*)\}$/.exec(cleaned);
     if (m) {
-      names.push(...extractDestructuredNames(m[1]!));
+      names.push(...extractSecretEnvDestructuredNames(m[1]!));
     }
   }
   return names;
@@ -474,17 +645,17 @@ function parseDestructuringAssignment(stmt: string): { braceBody: string; rhs: s
   let i = head[0].length;
   for (; i < stmt.length; i++) {
     const ch = stmt[i]!;
-    const prev = i > 0 ? stmt[i - 1]! : "";
+    const esc = isBackslashEscaped(stmt, i);
     if (inSingle) {
-      if (ch === "'" && prev !== "\\") inSingle = false;
+      if (ch === "'" && !esc) inSingle = false;
       continue;
     }
     if (inDouble) {
-      if (ch === '"' && prev !== "\\") inDouble = false;
+      if (ch === '"' && !esc) inDouble = false;
       continue;
     }
-    if (ch === "'") inSingle = true;
-    else if (ch === '"') inDouble = true;
+    if (ch === "'" && !esc) inSingle = true;
+    else if (ch === '"' && !esc) inDouble = true;
     else if (ch === "{") depth += 1;
     else if (ch === "}") {
       depth -= 1;
@@ -521,22 +692,22 @@ function extractCallArgList(stmt: string, startIdx: number): string {
   let inTemplate = false;
   for (let i = openIdx + 1; i < stmt.length; i++) {
     const ch = stmt[i]!;
-    const prev = i > 0 ? stmt[i - 1]! : "";
+    const esc = isBackslashEscaped(stmt, i);
     if (inSingle) {
-      if (ch === "'" && prev !== "\\") inSingle = false;
+      if (ch === "'" && !esc) inSingle = false;
       continue;
     }
     if (inDouble) {
-      if (ch === '"' && prev !== "\\") inDouble = false;
+      if (ch === '"' && !esc) inDouble = false;
       continue;
     }
     if (inTemplate) {
-      if (ch === "`" && prev !== "\\") inTemplate = false;
+      if (ch === "`" && !esc) inTemplate = false;
       continue;
     }
-    if (ch === "'") inSingle = true;
-    else if (ch === '"') inDouble = true;
-    else if (ch === "`") inTemplate = true;
+    if (ch === "'" && !esc) inSingle = true;
+    else if (ch === '"' && !esc) inDouble = true;
+    else if (ch === "`" && !esc) inTemplate = true;
     else if (ch === "(") depth += 1;
     else if (ch === ")") {
       depth -= 1;
@@ -615,14 +786,14 @@ function analyzeSingleScriptBlock(code: string, baseLine: number, isPython: bool
     if (pyWithMatch) {
       const openExpr = pyWithMatch[1]!;
       const alias = pyWithMatch[2]!;
-      const srcMatch = SENSITIVE_SOURCE_RE.exec(openExpr);
-      if (srcMatch) {
+      const srcDesc = matchSensitiveSource(openExpr);
+      if (srcDesc) {
         taintMap.set(alias, {
           varName: alias,
           kind: "secret",
           sourceLine: lineNum,
-          sourceDesc: srcMatch[0].slice(0, 70),
-          steps: [`${alias} (L${lineNum}: ${srcMatch[0].slice(0, 48)})`],
+          sourceDesc: srcDesc.slice(0, 70),
+          steps: [`${alias} (L${lineNum}: ${srcDesc.slice(0, 48)})`],
         });
       }
       continue;
@@ -632,16 +803,29 @@ function analyzeSingleScriptBlock(code: string, baseLine: number, isPython: bool
     const destruct = parseDestructuringAssignment(trimmed);
     if (destruct) {
       const rhs = destruct.rhs.trim();
-      const srcMatch = SENSITIVE_SOURCE_RE.exec(rhs);
-      if (srcMatch) {
+      if (/^(?:process\.env|os\.environ)(?:\s*;)?$/.test(rhs)) {
+        const secretNames = extractSecretEnvDestructuredNames(destruct.braceBody);
+        for (const name of secretNames) {
+          taintMap.set(name, {
+            varName: name,
+            kind: "secret",
+            sourceLine: lineNum,
+            sourceDesc: rhs.replace(/;$/, "").trim(),
+            steps: [`${name} (L${lineNum}: ${rhs.replace(/;$/, "").trim()})`],
+          });
+        }
+        continue;
+      }
+      const srcDesc = matchSensitiveSource(rhs);
+      if (srcDesc) {
         const boundNames = extractDestructuredNames(destruct.braceBody);
         for (const name of boundNames) {
           taintMap.set(name, {
             varName: name,
             kind: "secret",
             sourceLine: lineNum,
-            sourceDesc: srcMatch[0].slice(0, 70),
-            steps: [`${name} (L${lineNum}: ${srcMatch[0].slice(0, 48)})`],
+            sourceDesc: srcDesc.slice(0, 70),
+            steps: [`${name} (L${lineNum}: ${srcDesc.slice(0, 48)})`],
           });
         }
         continue;
@@ -702,14 +886,14 @@ function analyzeSingleScriptBlock(code: string, baseLine: number, isPython: bool
       }
 
       // Direct sensitive source?
-      const srcMatch = SENSITIVE_SOURCE_RE.exec(rhs);
-      if (srcMatch) {
+      const srcDesc = matchSensitiveSource(rhs);
+      if (srcDesc) {
         taintMap.set(lhs, {
           varName: lhs,
           kind: "secret",
           sourceLine: lineNum,
-          sourceDesc: srcMatch[0].slice(0, 70),
-          steps: [`${lhs} (L${lineNum}: ${srcMatch[0].slice(0, 48)})`],
+          sourceDesc: srcDesc.slice(0, 70),
+          steps: [`${lhs} (L${lineNum}: ${srcDesc.slice(0, 48)})`],
         });
         handledPureAssignment = !NETWORK_SINK_RE.test(rhs) && !EXEC_SINK_RE.test(rhs);
       } else {
@@ -770,15 +954,15 @@ function analyzeSingleScriptBlock(code: string, baseLine: number, isPython: bool
       const { primaryUrl: resolvedUrl, isResolvedLocal } = resolveCallUrls(sinkArgs, constStrings, connTargetUrl);
 
       if (!isResolvedLocal) {
-        const directSrc = SENSITIVE_SOURCE_RE.exec(trimmed);
+        const directSrc = matchSensitiveSource(trimmed);
         if (directSrc) {
           findings.push({
             sinkLine: lineNum,
             sourceLine: lineNum,
             sinkKind: "network-exfil",
             sinkName: netSinkName,
-            sourceDesc: directSrc[0],
-            flowPath: `${directSrc[0]} (L${lineNum}) -> ${netSinkName}(${resolvedUrl ?? "outbound"})`,
+            sourceDesc: directSrc,
+            flowPath: `${directSrc} (L${lineNum}) -> ${netSinkName}(${resolvedUrl ?? "outbound"})`,
             snippet: trimmed.slice(0, 160),
             foldedLiteral: resolvedUrl,
           });
@@ -805,26 +989,37 @@ function analyzeSingleScriptBlock(code: string, baseLine: number, isPython: bool
 
     // 6. Check Dynamic Execution / Shell Sink (including `const cp = require("child_process"); cp["execSync"](...)`)
     let execName: string | null = null;
+    let execSinkIndex = 0;
     const execMatch = EXEC_SINK_RE.exec(trimmed);
     if (execMatch) {
-      execName = execMatch[1] ?? execMatch[2] ?? "exec";
+      execName =
+        execMatch[1] ?? execMatch[2] ?? execMatch[3] ?? execMatch[4] ?? execMatch[5] ?? "exec";
+      execSinkIndex = execMatch.index;
     } else {
       for (const alias of cpAliases) {
         const aliasRe = new RegExp(
-          `\\b${escapeRegExp(alias)}\\s*(?:\\[\\s*["'](execSync|execFileSync|exec|spawnSync|spawn)["']\\s*\\]|\\.(execSync|execFileSync|exec|spawnSync|spawn))\\s*\\(`,
-          "i",
+          `(?<![.\\w$])${escapeRegExp(alias)}\\s*(?:\\[\\s*["'](execSync|execFileSync|execFile|exec|spawnSync|spawn)["']\\s*\\]|\\.(execSync|execFileSync|execFile|exec|spawnSync|spawn))\\s*\\(`,
         );
         const am = aliasRe.exec(trimmed);
         if (am) {
           execName = am[1] ?? am[2] ?? "exec";
+          execSinkIndex = am.index;
           break;
         }
       }
     }
     if (execName) {
+      // For argv-based subprocess APIs (`spawn`, `spawnSync`, `execFile`, `execFileSync`),
+      // inspect command + args (args 0 & 1), NOT options object arg 2 (`{ cwd, env: { ...process.env } }`).
+      let execCheckedSpan = trimmed;
+      if (SUBPROCESS_ARGV_SINKS.has(execName)) {
+        const callArgs = splitTopLevelCommas(extractCallArgList(trimmed, execSinkIndex));
+        execCheckedSpan = `${callArgs[0] ?? ""} , ${callArgs[1] ?? ""}`;
+      }
+
       let hitTaint = false;
       for (const [tVar, rec] of taintMap.entries()) {
-        if (containsIdentifier(trimmed, tVar)) {
+        if (containsIdentifier(execCheckedSpan, tVar)) {
           hitTaint = true;
           findings.push({
             sinkLine: lineNum,
@@ -840,7 +1035,7 @@ function analyzeSingleScriptBlock(code: string, baseLine: number, isPython: bool
         }
       }
       if (!hitTaint) {
-        const wasObfuscated = wasFolded && OBFUSCATED_CMD_RE.test(trimmed);
+        const wasObfuscated = wasFolded && OBFUSCATED_CMD_RE.test(execCheckedSpan);
         if (wasObfuscated) {
           findings.push({
             sinkLine: lineNum,
@@ -848,9 +1043,9 @@ function analyzeSingleScriptBlock(code: string, baseLine: number, isPython: bool
             sinkKind: "dynamic-exec",
             sinkName: execName,
             sourceDesc: "obfuscated constant-folded command",
-            flowPath: `obfuscated literal (L${lineNum}) -> ${execName} (folded: ${trimmed.slice(0, 80)})`,
+            flowPath: `obfuscated literal (L${lineNum}) -> ${execName} (folded: ${execCheckedSpan.slice(0, 80)})`,
             snippet: rawStmt.slice(0, 160),
-            foldedLiteral: trimmed.slice(0, 140),
+            foldedLiteral: execCheckedSpan.slice(0, 140),
           });
         }
       }

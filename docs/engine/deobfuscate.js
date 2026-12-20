@@ -167,11 +167,18 @@ export function detectUnicodeSmuggling(text) {
             i = j - 1;
         }
         else if ((cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069)) {
-            if (bidiFirst === -1)
-                bidiFirst = utf16Index;
-            bidiCount += 1;
-            if (bidiCodes.length < 4)
-                bidiCodes.push(`U+${cp.toString(16).toUpperCase()}`);
+            // Skip BiDi ranges inside a single-line JS character-class regex literal (e.g. `const BIDI = /[\u202a-\u202e]/g`)
+            const lineStart = text.lastIndexOf("\n", utf16Index) + 1;
+            const lineEndIdx = text.indexOf("\n", utf16Index);
+            const lineText = text.slice(lineStart, lineEndIdx === -1 ? text.length : lineEndIdx);
+            const isDefensiveRegexCharClass = /\/\[[^\n/]*[\u202a-\u202e\u2066-\u2069][^\n/]*\]\/[dgimsuvy]*/.test(lineText);
+            if (!isDefensiveRegexCharClass) {
+                if (bidiFirst === -1)
+                    bidiFirst = utf16Index;
+                bidiCount += 1;
+                if (bidiCodes.length < 4)
+                    bidiCodes.push(`U+${cp.toString(16).toUpperCase()}`);
+            }
         }
         else if (isZeroWidthChar(cp)) {
             let j = i;
