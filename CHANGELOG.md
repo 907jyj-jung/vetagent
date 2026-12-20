@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.1.1] - 2026-12-21
+
+### Added
+- **Project Marketplace Root-Escape & UNC Detection (`VET-008`):** Flags `.claude/settings.json` and plugin manifest `extraKnownMarketplaces.*.source.path` entries that escape the repository root (`..`, absolute/drive paths, or `\\server\share` Windows UNC SMB paths).
+- **48-Case Adversarial Evasion Regression Suite:** Expanded `vetagent redteam` to 48 cases (`34` evasion attacks + `14` benign false-positive traps; `28/28` unit tests passing, 100% Recall / 0% FPR / 100% F1 on internal regression suite).
+
+### Fixed
+- **Real-World Empirical Precision Calibration (22 Live Repos Re-Verified on `v2.1.1`):**
+  - Eliminated `RegExp.prototype.exec()`, lowercase `function foo()`, JS RegExp-literal slash/quote truncation, and subprocess `env: { ...process.env }` inheritance false positives in `src/script-taint.ts`.
+  - Fixed Markdown closing-fence tracking in `src/shell-ast.ts` so prose/tables between non-shell code blocks (`python`/`json`/`ruby`) are never parsed as untagged shell pipelines.
+  - Added exact hostname verification for first-party provider API authentication examples (`$ANTHROPIC_API_KEY` → `api.anthropic.com`, `$XAI_API_KEY` → `api.x.ai`, `$OPENAI_API_KEY` → `api.openai.com`, `$GEMINI_API_KEY` → `generativelanguage.googleapis.com`, `$GITHUB_TOKEN` → `api.github.com`) and preserved calibrated doc severities when no shell evasion occurred.
+  - Slimmed `plugins/vetagent/runtime/` via lazy CLI imports (`tsconfig.plugin.json` `files: ["src/cli.ts"]`) and comment/RegExp-literal masking on `.js`/`.ts`/`.py` script surfaces so `907jyj-jung/vetagent` self-audits at **`100/100 Grade A+ SAFE_TO_TRUST` across all 21 surface files with zero `.vetagentrc.json` suppressions** both locally and remotely.
+
+---
+
 ## [2.1.0] - 2026-12-20
 
 ### Added

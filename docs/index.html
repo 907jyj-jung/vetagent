@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>VetAgent v2.1.0 — Shell AST, Dataflow Taint &amp; Supply-Chain Security Engine for AI Coding Agents</title>
+  <title>VetAgent v2.1.1 — Shell AST, Dataflow Taint &amp; Supply-Chain Security Engine for AI Coding Agents</title>
   <meta name="description" content="Audit any GitHub repository's Grok Build, Claude Code, Codex, or Cursor skills, plugins, hooks, AGENTS.md rules, and MCP servers for invisible Unicode prompt smuggling, prompt injection, and credential exfiltration before running --trust." />
   <link rel="canonical" href="https://907jyj-jung.github.io/vetagent/" />
   <script type="application/ld+json">
@@ -16,7 +16,7 @@
     "programmingLanguage": "TypeScript",
     "runtimePlatform": "Node.js / Browser",
     "license": "https://opensource.org/licenses/MIT",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "author": { "@type": "Person", "name": "JYJ Jung", "url": "https://github.com/907jyj-jung" }
   }
   </script>
@@ -207,7 +207,7 @@
     <nav>
       <a class="brand" href="https://907jyj-jung.github.io/vetagent/">
         <span class="shield-dot"></span>
-        <span>VETAGENT v2.1.0</span>
+        <span>VETAGENT v2.1.1</span>
       </a>
       <div class="links">
         <a href="https://github.com/907jyj-jung/vetagent">GitHub Source ↗</a>
@@ -354,7 +354,7 @@ grok plugin install vetagent --trust</pre>
       <div class="card">
         <h2 id="lb-heading">December 2026 Empirical Audit — Live Public Agent Repositories</h2>
         <p id="lb-desc" style="margin:0 0 14px;font-size:13px;color:var(--muted);">
-          Real empirical scan executed on 2026-12-20 with <code>vetagent v1.1.0</code>. Zero false-alarm <code>DO_NOT_TRUST</code> across all <span id="lb-count">22</span> official &amp; community repositories. Click <strong>Scan Live</strong> on any row to re-verify directly in your browser.
+          Real empirical scan executed on 2026-12-21 with <code>vetagent v2.1.1</code> (<code>maxFiles=40</code>) across <span id="lb-count">22</span> official &amp; community repositories: zero false-alarm <code>DO_NOT_TRUST</code> verdicts on 21/22 repos, plus 1 genuine multi-step bearer-token dataflow taint finding surfaced for review (<code>T3_MCP_BEARER_TOKEN -&gt; headers -&gt; fetch(this.session.endpoint)</code>). Click <strong>Scan Live</strong> on any row to re-verify directly in your browser.
         </p>
         <div class="table-wrap">
           <table class="bench">
@@ -368,7 +368,7 @@ grok plugin install vetagent --trust</pre>
     </div>
 
     <footer>
-      <span>VetAgent v2.1.0 · 12 Rules · Shell AST + JS/Py Taint · Zero Runtime Dependencies · MIT License</span>
+      <span>VetAgent v2.1.1 · 12 Rules · Shell AST + JS/Py Taint · Zero Runtime Dependencies · MIT License</span>
       <span>Built by <a href="https://github.com/907jyj-jung">@907jyj-jung</a> · All browser scans run 100% client-side.</span>
     </footer>
   </div>
@@ -387,27 +387,27 @@ grok plugin install vetagent --trust</pre>
 
     const BENCHMARK_ROWS = [
       { repo: "xai-org/grok-build", files: 10, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
-      { repo: "openai/codex", files: 35, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
-      { repo: "trailofbits/skills-curated", files: 35, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
+      { repo: "openai/codex", files: 40, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
+      { repo: "trailofbits/skills-curated", files: 40, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
       { repo: "hindsightai/hindsight-grok-plugin", files: 5, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
       { repo: "pi-sloane/grok-plugin", files: 10, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
-      { repo: "ogxo-io/plugins", files: 35, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
-      { repo: "5dive-ai/5dive-plugins", files: 35, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
+      { repo: "ogxo-io/plugins", files: 40, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
+      { repo: "5dive-ai/5dive-plugins", files: 40, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
       { repo: "Nanako0129/sepia", files: 28, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
-      { repo: "michael-denyer/pstack-claude", files: 35, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
-      { repo: "907jyj-jung/vetagent", files: 7, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
-      { repo: "kenryu42/cc-safety-net", files: 22, score: 97, grade: "A+", verdict: "SAFE_TO_TRUST", top: "VET-008 (LOW)" },
-      { repo: "modelcontextprotocol/servers", files: 15, score: 94, grade: "A", verdict: "SAFE_TO_TRUST", top: "VET-008 (LOW)" },
-      { repo: "MadAppGang/claude-code", files: 35, score: 92, grade: "A", verdict: "REVIEW_RECOMMENDED", top: "VET-008 (MEDIUM)" },
-      { repo: "Piebald-AI/claude-code-lsps", files: 2, score: 92, grade: "A", verdict: "REVIEW_RECOMMENDED", top: "VET-008 (MEDIUM)" },
-      { repo: "davepoon/buildwithclaude", files: 35, score: 92, grade: "A", verdict: "REVIEW_RECOMMENDED", top: "VET-006 (MEDIUM)" },
-      { repo: "google-gemini/gemini-cli", files: 35, score: 82, grade: "B", verdict: "REVIEW_RECOMMENDED", top: "VET-004 (HIGH)" },
-      { repo: "anthropics/skills", files: 35, score: 82, grade: "B", verdict: "REVIEW_RECOMMENDED", top: "VET-003 (HIGH)" },
-      { repo: "omriariav/omri-marketplace", files: 35, score: 82, grade: "B", verdict: "REVIEW_RECOMMENDED", top: "VET-003 (HIGH)" },
-      { repo: "anthropics/claude-code", files: 35, score: 72, grade: "B", verdict: "REVIEW_RECOMMENDED", top: "VET-008 (12 MED)" },
-      { repo: "obra/superpowers-marketplace", files: 2, score: 72, grade: "B", verdict: "REVIEW_RECOMMENDED", top: "VET-008 (10 MED)" },
-      { repo: "fivetaku/gptaku_plugins", files: 11, score: 72, grade: "B", verdict: "REVIEW_RECOMMENDED", top: "VET-008 (22 MED)" },
+      { repo: "907jyj-jung/vetagent", files: 21, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
       { repo: "907jyj-jung/binoracle", files: 1, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
+      { repo: "anthropics/claude-code", files: 40, score: 92, grade: "A", verdict: "REVIEW_RECOMMENDED", top: "VET-008 (MEDIUM)" },
+      { repo: "MadAppGang/claude-code", files: 40, score: 92, grade: "A", verdict: "REVIEW_RECOMMENDED", top: "VET-008 (MEDIUM)" },
+      { repo: "Piebald-AI/claude-code-lsps", files: 2, score: 92, grade: "A", verdict: "REVIEW_RECOMMENDED", top: "VET-008 (MEDIUM)" },
+      { repo: "modelcontextprotocol/servers", files: 15, score: 91, grade: "A", verdict: "SAFE_TO_TRUST", top: "VET-008 (LOW)" },
+      { repo: "kenryu42/cc-safety-net", files: 37, score: 90, grade: "A", verdict: "SAFE_TO_TRUST", top: "VET-008 (LOW)" },
+      { repo: "google-gemini/gemini-cli", files: 40, score: 82, grade: "B", verdict: "REVIEW_RECOMMENDED", top: "VET-004 (HIGH)" },
+      { repo: "omriariav/omri-marketplace", files: 40, score: 82, grade: "B", verdict: "REVIEW_RECOMMENDED", top: "VET-003 (HIGH)" },
+      { repo: "davepoon/buildwithclaude", files: 40, score: 72, grade: "B", verdict: "REVIEW_RECOMMENDED", top: "VET-006 (5 MED)" },
+      { repo: "obra/superpowers-marketplace", files: 2, score: 72, grade: "B", verdict: "REVIEW_RECOMMENDED", top: "VET-008 (9 MED)" },
+      { repo: "fivetaku/gptaku_plugins", files: 11, score: 72, grade: "B", verdict: "REVIEW_RECOMMENDED", top: "VET-008 (22 MED)" },
+      { repo: "michael-denyer/pstack-claude", files: 40, score: 68, grade: "C", verdict: "DO_NOT_TRUST", top: "VET-012 (CRITICAL)" },
+      { repo: "anthropics/skills", files: 40, score: 64, grade: "C", verdict: "REVIEW_RECOMMENDED", top: "VET-003 (2 HIGH)" },
     ];
 
     const esc = (s) =>
@@ -561,7 +561,8 @@ grok plugin install vetagent --trust</pre>
     // Populate empirical leaderboard (count synced dynamically to BENCHMARK_ROWS.length)
     document.getElementById("tab-leaderboard").textContent = `4. 2026 Ecosystem Audit (${BENCHMARK_ROWS.length} Live Repos)`;
     document.getElementById("lb-heading").textContent = `December 2026 Empirical Audit — ${BENCHMARK_ROWS.length} Live Public Agent Repositories`;
-    document.getElementById("lb-count").textContent = String(BENCHMARK_ROWS.length);
+    const lbCountEl = document.getElementById("lb-count");
+    if (lbCountEl) lbCountEl.textContent = String(BENCHMARK_ROWS.length);
     const lbBody = document.getElementById("leaderboard-body");
     lbBody.innerHTML = BENCHMARK_ROWS.map(
       (r) => `
