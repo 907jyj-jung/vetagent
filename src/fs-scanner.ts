@@ -1,0 +1,50 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { isAgentSurfacePath } from "./rules.js";
+import type { VirtualFile } from "./types.js";
+
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "dist-test", "target", ".next", "build", "coverage"]);
+
+export function collectLocalAgentFiles(rootDir: string, maxFiles = 120): VirtualFile[] {
+  const absRoot = resolve(rootDir);
+  const files: VirtualFile[] = [];
+
+  const walk = (dir: string, depth: number): void => {
+    if (depth > 7 || files.length >= maxFiles) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+
+    for (const entry of entries) {
+      if (files.length >= maxFiles) break;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (SKIP_DIRS.has(entry.name)) continue;
+        walk(full, depth + 1);
+      } else if (entry.isFile()) {
+        const rel = relative(absRoot, full).replace(/\\/g, "/");
+        if (!isAgentSurfacePath(rel)) continue;
+        try {
+          const st = statSync(full);
+          if (st.size > 300_000) continue;
+          const content = readFileSync(full, "utf8");
+          files.push({ path: rel, content });
+        } catch {
+          // Skip unreadable files
+        }
+      }
+    }
+  };
+
+  const rootStat = statSync(absRoot);
+  if (rootStat.isFile()) {
+    const content = readFileSync(absRoot, "utf8");
+    return [{ path: absRoot.replace(/\\/g, "/"), content }];
+  }
+
+  walk(absRoot, 0);
+  return files;
+}

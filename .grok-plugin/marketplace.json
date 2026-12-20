@@ -1,0 +1,22 @@
+{
+  "name": "VetAgent Security Marketplace",
+  "description": "Supply-chain security scanner, prompt-injection detector, and workspace trust guard for Grok Build, Claude Code, Codex, and Cursor.",
+  "owner": {
+    "name": "JYJ Jung (@907jyj-jung)",
+    "url": "https://github.com/907jyj-jung"
+  },
+  "plugins": [
+    {
+      "name": "vetagent",
+      "version": "1.0.0",
+      "description": "Audit third-party skills, plugins, hooks, AGENTS.md rules, and MCP configs for invisible Unicode smuggling, prompt injection, and credential exfiltration before trusting them.",
+      "category": "security",
+      "homepage": "https://907jyj-jung.github.io/vetagent/",
+      "keywords": ["security", "grok-build", "prompt-injection", "mcp", "hooks", "sarif"],
+      "source": {
+        "type": "local",
+        "path": "./plugins/vetagent"
+      }
+    }
+  ]
+}

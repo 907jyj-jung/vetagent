@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "vetagent": {
+      "command": "node",
+      "args": ["./dist/cli.js", "mcp"]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+export { RULE_CATALOG, classifyAgentSurface, isAgentSurfacePath } from "./rules.js";
+export { extractUnicodeTagSmuggling, scanVirtualFiles } from "./scanner.js";
+export { exportSarif } from "./sarif.js";
+export { parseGitHubTarget, fetchGitHubAgentFiles, type GitHubFetchResult } from "./github-fetcher.js";
+export { runLlmSemanticAudit } from "./llm-auditor.js";
+export { encodeUnicodeTagPayload, getAttackFixtures, type AttackFixture } from "./fixtures.js";
+export { collectLocalAgentFiles } from "./fs-scanner.js";
+export { runSessionStartHook, evaluatePreToolPayload } from "./hook-runner.js";
+export { handleVetagentMcp, startVetagentMcp } from "./mcp-server.js";
+export type * from "./types.js";

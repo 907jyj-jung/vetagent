@@ -1,0 +1,19 @@
+name: Bug Report
+description: Report a detection bug, false positive, or scanner issue in vetagent
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the false positive, missed threat, or error clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Target Repo or Minimal Snippet
+      description: Provide the owner/repo or minimal file snippet to reproduce.
+    validations:
+      required: true

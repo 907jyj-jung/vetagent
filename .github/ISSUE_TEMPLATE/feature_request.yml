@@ -1,0 +1,12 @@
+name: New Detection Rule / Feature
+description: Propose a new AI-agent supply-chain rule or harness adapter
+title: "[Rule/Feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: attack
+    attributes:
+      label: Threat / Use Case
+      description: Describe the attack vector, harness format, or feature.
+    validations:
+      required: true

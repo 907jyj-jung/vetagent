@@ -1,0 +1,15 @@
+# vetagent
+
+> Zero-dependency supply-chain security scanner, trust auditor, and native Grok Build plugin for AI coding agents (Grok Build, Claude Code, Codex, Cursor, MCP).
+
+## Links
+- Live 0-Second Browser Scanner: https://907jyj-jung.github.io/vetagent/
+- Source Repository: https://github.com/907jyj-jung/vetagent
+- Grok Build Plugin Marketplace: `grok plugin marketplace add 907jyj-jung/vetagent && grok plugin install vetagent --trust`
+
+## Core Capabilities
+- Audits `SKILL.md`, `.grok-plugin/`, `.claude-plugin/`, `hooks.json`, `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, and `.mcp.json`
+- 10 OWASP LLM Top 10 / CWE-mapped rules (`VET-001` through `VET-010`) including invisible Unicode Tag Block (`U+E0000–E007F`) decoding and recursive Base64 payload re-scanning
+- Exports OASIS SARIF 2.1.0 for GitHub Code Scanning
+- Optional Stage-2 semantic prompt-injection auditing with xAI Grok 4.7, Claude, GPT, and Gemini
+- 3-tool stdio MCP server (`vet_github_repo`, `vet_local_repo`, `vet_file_content`)

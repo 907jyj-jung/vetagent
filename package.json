@@ -1,0 +1,51 @@
+{
+  "name": "vetagent",
+  "version": "1.0.0",
+  "description": "Supply-chain security scanner & trust auditor for AI coding agent skills, plugins, hooks, rules, and MCP servers (Grok Build, Claude Code, Codex, Cursor). Zero runtime dependencies, live browser GitHub repo auditor, SARIF 2.1.0, and native Grok plugin.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "vetagent": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    ".grok-plugin",
+    "plugins",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.browser.json",
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js",
+    "scan": "node dist/cli.js scan"
+  },
+  "keywords": [
+    "grok-build",
+    "claude-code",
+    "ai-security",
+    "prompt-injection",
+    "mcp-security",
+    "agent-skills",
+    "supply-chain-security",
+    "sarif",
+    "grok-plugin",
+    "typescript"
+  ],
+  "author": "JYJ Jung <https://github.com/907jyj-jung>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/907jyj-jung/vetagent.git"
+  },
+  "homepage": "https://907jyj-jung.github.io/vetagent/",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.3"
+  }
+}
