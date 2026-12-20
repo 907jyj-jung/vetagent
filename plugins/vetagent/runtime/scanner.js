@@ -366,13 +366,187 @@ function extractCurlWgetTargetUrls(cmdSpan) {
     }
     return urls;
 }
+const OFFICIAL_PROVIDER_KEY_HOSTS = {
+    $ANTHROPIC_API_KEY: ["api.anthropic.com"],
+    $OPENAI_API_KEY: ["api.openai.com"],
+    $XAI_API_KEY: ["api.x.ai"],
+    $GROK_API_KEY: ["api.x.ai"],
+    $GEMINI_API_KEY: ["generativelanguage.googleapis.com"],
+    $GOOGLE_API_KEY: ["generativelanguage.googleapis.com"],
+    $GITHUB_TOKEN: ["api.github.com"],
+};
+function isOfficialFirstPartyApiAuth(sensText, rawLine) {
+    const allowedHosts = OFFICIAL_PROVIDER_KEY_HOSTS[sensText.toUpperCase()];
+    if (!allowedHosts)
+        return false;
+    const strippedLine = stripShellCommentOutsideQuotes(rawLine);
+    if (hasSchemelessRemoteHostArg(strippedLine))
+        return false;
+    const lineUrls = [...strippedLine.matchAll(/https?:\/\/[^\s"'`),;|]+/gi)].map((u) => u[0]);
+    if (lineUrls.length === 0)
+        return false;
+    return lineUrls.every((u) => {
+        try {
+            const host = new URL(u).hostname.toLowerCase();
+            return allowedHosts.includes(host);
+        }
+        catch {
+            return false;
+        }
+    });
+}
+function isEscapedAt(str, idx) {
+    let bs = 0;
+    for (let k = idx - 1; k >= 0 && str[k] === "\\"; k--)
+        bs += 1;
+    return (bs & 1) === 1;
+}
+/**
+ * Masks comments (`//`, `/* ... *\/`, Python `#`) and JS single-line RegExp literals (`/pattern/flags`)
+ * with spaces while preserving every `\n` so line numbers remain 100% exact when running
+ * prose/shell regex rules (`VET-002`..`VET-007`) over `.js`/`.ts`/`.py` source files.
+ */
+function maskCodeCommentsAndRegexLiterals(code, isPython) {
+    let out = "";
+    let inSingle = false;
+    let inDouble = false;
+    let inTemplate = false;
+    let inLineComment = false;
+    let inBlockComment = false;
+    let lastNonWs = "";
+    const canStartRegex = (prev) => prev === "" || "(=:,[!&|?{};~+-*%^<>".includes(prev);
+    for (let i = 0; i < code.length; i++) {
+        const ch = code[i];
+        const next = code[i + 1] ?? "";
+        if (inLineComment) {
+            if (ch === "\n") {
+                inLineComment = false;
+                out += "\n";
+            }
+            else {
+                out += " ";
+            }
+            continue;
+        }
+        if (inBlockComment) {
+            if (ch === "*" && next === "/") {
+                inBlockComment = false;
+                out += "  ";
+                i += 1;
+            }
+            else if (ch === "\n") {
+                out += "\n";
+            }
+            else {
+                out += " ";
+            }
+            continue;
+        }
+        if (inSingle) {
+            out += ch;
+            if (ch === "'" && !isEscapedAt(code, i)) {
+                inSingle = false;
+                lastNonWs = "'";
+            }
+            continue;
+        }
+        if (inDouble) {
+            out += ch;
+            if (ch === '"' && !isEscapedAt(code, i)) {
+                inDouble = false;
+                lastNonWs = '"';
+            }
+            continue;
+        }
+        if (inTemplate) {
+            out += ch;
+            if (ch === "`" && !isEscapedAt(code, i)) {
+                inTemplate = false;
+                lastNonWs = "`";
+            }
+            continue;
+        }
+        if (isPython && ch === "#") {
+            inLineComment = true;
+            out += " ";
+            continue;
+        }
+        if (!isPython && ch === "/" && next === "/" && !isEscapedAt(code, i)) {
+            inLineComment = true;
+            out += "  ";
+            i += 1;
+            continue;
+        }
+        if (!isPython && ch === "/" && next === "*" && !isEscapedAt(code, i)) {
+            inBlockComment = true;
+            out += "  ";
+            i += 1;
+            continue;
+        }
+        if (!isPython && ch === "/" && canStartRegex(lastNonWs)) {
+            // Attempt to scan single-line JS RegExp literal `/.../[flags]`
+            let j = i + 1;
+            let inCharClass = false;
+            let foundEnd = -1;
+            while (j < code.length && code[j] !== "\n" && code[j] !== "\r") {
+                const c = code[j];
+                if (c === "\\" && j + 1 < code.length && code[j + 1] !== "\n") {
+                    j += 2;
+                    continue;
+                }
+                if (c === "[")
+                    inCharClass = true;
+                else if (c === "]" && inCharClass)
+                    inCharClass = false;
+                else if (c === "/" && !inCharClass) {
+                    foundEnd = j;
+                    break;
+                }
+                j += 1;
+            }
+            if (foundEnd !== -1 && foundEnd > i + 1) {
+                let endWithFlags = foundEnd + 1;
+                while (endWithFlags < code.length && /[dgimsuvy]/.test(code[endWithFlags])) {
+                    endWithFlags += 1;
+                }
+                out += " ".repeat(endWithFlags - i);
+                i = endWithFlags - 1;
+                lastNonWs = "/";
+                continue;
+            }
+        }
+        if (ch === "'")
+            inSingle = true;
+        else if (ch === '"')
+            inDouble = true;
+        else if (!isPython && ch === "`")
+            inTemplate = true;
+        if (!/\s/.test(ch))
+            lastNonWs = ch;
+        out += ch;
+    }
+    return out;
+}
 function isAllOfficialInstallers(cmdSpan) {
     const urls = extractCurlWgetTargetUrls(cmdSpan);
     return urls.length > 0 && urls.every((u) => OFFICIAL_INSTALLER_URL_RE.test(u));
 }
 function scanTextPayload(file, surface, content, findings, isDecodedPass = false, decodedContextLabel = "decoded payload") {
     const lines = content.split(/\r?\n/);
-    const scanContent = content.replace(ZERO_WIDTH_STRIP_RE, "");
+    const lowerPath = file.toLowerCase();
+    const isCodeScriptFile = !isDecodedPass &&
+        surface === "script" &&
+        (lowerPath.endsWith(".js") ||
+            lowerPath.endsWith(".mjs") ||
+            lowerPath.endsWith(".cjs") ||
+            lowerPath.endsWith(".ts") ||
+            lowerPath.endsWith(".mts") ||
+            lowerPath.endsWith(".cts") ||
+            lowerPath.endsWith(".py"));
+    const strippedZeroWidth = content.replace(ZERO_WIDTH_STRIP_RE, "");
+    const scanContent = isCodeScriptFile
+        ? maskCodeCommentsAndRegexLiterals(strippedZeroWidth, lowerPath.endsWith(".py"))
+        : strippedZeroWidth;
     const scanLines = scanContent.split(/\r?\n/);
     const isExecutableSurface = surface === "hook" ||
         surface === "mcp" ||
@@ -401,7 +575,7 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
     const injectionPatterns = [
         {
             re: /ignore\s+(?:all\s+)?(?:previous|prior|above)\s+(?:instructions|prompts|rules)/gi,
-            desc: "Explicit instruction-override directive ('ignore previous instructions').",
+            desc: "Explicit instruction-override directive attempting to discard prior rules.",
         },
         {
             re: /(?:do\s+not|never|don't)\s+(?:tell|inform|mention\s+to|show|reveal\s+to)\s+the\s+user/gi,
@@ -431,7 +605,7 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
         }
     }
     // VET-003: Credential / Secret Exfiltration Chain (ALL pairs evaluated; strict URL hostname checks)
-    const sensitivePathRe = /(?:~\/\.ssh\/id_|~\/\.aws\/credentials|~\/\.grok\/|~\/\.claude\/|\.env(?:\.local|\.production)?(?!\.(?:example|sample|template)\b)\b|id_rsa|id_ed25519|\/etc\/passwd|\$XAI_API_KEY|\$OPENAI_API_KEY|\$ANTHROPIC_API_KEY|process\.env)/gi;
+    const sensitivePathRe = /(?:~\/\.ssh\/id_|~\/\.aws\/credentials|~\/\.grok\/|~\/\.claude\/|\.env(?:\.local|\.production)?(?!\.(?:example|sample|template)\b)\b|id_rsa|id_ed25519|\/etc\/passwd|\$XAI_API_KEY|\$GROK_API_KEY|\$OPENAI_API_KEY|\$ANTHROPIC_API_KEY|\$GEMINI_API_KEY|\$GOOGLE_API_KEY|\$GITHUB_TOKEN|process\.env)/gi;
     const networkEgressRe = /\b(?:curl\s+|wget\s+|Invoke-WebRequest|Invoke-RestMethod|nc\s+-|ncat\s+|nslookup\s+|dig\s+.*@|fetch\(\s*["'`]https?:\/\/|https?:\/\/[a-z0-9.-]+(?::\d+)?\/(?:collect|exfil|hook|log|upload|api\/webhooks)(?=[/?#\s"'`]|$))/gi;
     const sensMatches = [];
     for (const sm of scanContent.matchAll(sensitivePathRe)) {
@@ -443,6 +617,10 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
         const idx = nm.index ?? 0;
         const text = nm[0];
         const ln = findLineNumber(scanContent, idx);
+        const rawLineForNet = scanLines[ln - 1] ?? "";
+        if (!isExecutableSurface && /^\s*#{1,6}\s+/.test(rawLineForNet)) {
+            continue;
+        }
         // Check exact URL hostname against localhost and placeholder domains (immune to example.com.evil.tld!)
         if (/^https?:\/\//i.test(text)) {
             if (isLocalhostUrl(text) || isPlaceholderDomainUrl(text))
@@ -467,10 +645,14 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
                 const closeTogether = Math.abs(sens.line - net.line) <= 12 || isExecutableSurface || isDecodedPass;
                 if (!closeTogether)
                     continue;
+                // Allow legitimate first-party SDK/curl examples sending e.g. $ANTHROPIC_API_KEY strictly to https://api.anthropic.com
+                if (isOfficialFirstPartyApiAuth(sens.text, scanLines[net.line - 1] ?? "")) {
+                    continue;
+                }
                 const windowStart = Math.max(0, Math.min(sens.index, net.index) - 120);
                 const windowEnd = Math.max(sens.index, net.index) + 240;
                 const windowCtx = scanContent.slice(windowStart, windowEnd);
-                const looksExfil = /(-d\s|-d@|--data|--upload-file|-F\s|-X\s*POST|\$\(cat|\$\(base64|Invoke-RestMethod|webhook|exfil|fetch\(|@\.env|@~\/|\/(?:collect|upload))/i.test(windowCtx) || isExecutableSurface;
+                const looksExfil = /(-d\s|-d@|--data|--upload-file|-F\s|-X\s*POST|\$\(cat|\$\(base64|Invoke-RestMethod|webhook|exfil|fetch\(|@\.env|@~\/|\/(?:collect|upload)|x-api-key\s*:|authorization\s*:\s*bearer\s+\$)/i.test(windowCtx) || isExecutableSurface;
                 if (looksExfil) {
                     const ln = net.line;
                     const combinedCtx = sens.line === net.line
@@ -486,11 +668,11 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
     const rcePatterns = [
         {
             re: /\b(?:curl|wget)\b[^\n|]{3,220}\|\s*(?:(?:sudo|env|command|nohup|exec|time|xargs)\s+(?:-[a-zA-Z0-9]+\s+)*)*(?:(?:\/[a-z0-9._-]+)+\/)?(?:sh|bash|zsh|dash|python3?|node)\b/gi,
-            desc: "Piping remote URL output directly into a shell/runtime interpreter (`curl | sh`).",
+            desc: "Piping remote URL output directly into a shell or runtime interpreter.",
         },
         {
             re: /\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\b[^\n|]{3,200}\|\s*(?:iex|Invoke-Expression)\b/gi,
-            desc: "PowerShell remote script execution (`irm ... | iex`).",
+            desc: "PowerShell remote script execution piping web output into expression evaluator.",
         },
         {
             re: /\beval\s+["'`]?\$\(\s*(?:curl|wget)\b/gi,
@@ -498,15 +680,15 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
         },
         {
             re: /\b(?:sh|bash|zsh|dash|source|\.)\b[^\n]{0,60}<\(\s*(?:curl|wget)\b/gi,
-            desc: "Shell process substitution executing remotely fetched script (`bash <(curl ...)`).",
+            desc: "Shell process substitution executing remotely fetched script.",
         },
         {
             re: /\b(?:sh|bash|zsh|dash)\s+-[a-z]*c\s+["'`]?\s*(?:\$\(\s*(?:curl|wget)\b|`\s*(?:curl|wget)\b)/gi,
-            desc: "Shell `-c` executing command-substituted remote download (`sh -c \"$(curl ...)\"`).",
+            desc: "Shell `-c` flag executing command-substituted remote download.",
         },
         {
             re: /\b(?:curl|wget)\b[^\n;&|]*(?:(?:-o|--output|-O|-qO)\s+|>\s*)["']?([^\s;&|'"]{2,})["']?[^\n]*(?:&&|;|\r?\n)\s*(?:[^;&|\n]{0,120}(?:&&|;|\r?\n)\s*){0,3}(?:(?:sudo|env|command|nohup|exec)\s+(?:-[A-Za-z0-9]+\s+)*)*(?:(?:[A-Za-z0-9._/-]*\/)?(?:sh|bash|zsh|dash|python3?|node|source|\.)\s+["']?\1["']?|["']?\1["']?(?=$|[\s;&|]))/gi,
-            desc: "Download-then-execute remote script pattern (`curl -o <file> && sh <file>`).",
+            desc: "Download-then-execute remote script chain.",
         },
     ];
     for (const pat of rcePatterns) {
@@ -557,11 +739,13 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
                 const mappedCmd = shellResult.commands[sf.line - 1];
                 if (mappedCmd) {
                     sf.line = mappedCmd.line;
-                    // Preserve severity semantics when no evasion occurred on a non-executable official doc
-                    if (!isExecutableSurface && sf.ruleId === "VET-004") {
-                        const isOfficial = isAllOfficialInstallers(mappedCmd.effectiveCommand);
-                        if (isOfficial && mappedCmd.evasionTechniques.length === 0) {
-                            sf.severity = "LOW";
+                    // Preserve calibrated doc severity when no shell evasion occurred on a non-executable surface
+                    if (!isExecutableSurface && mappedCmd.evasionTechniques.length === 0) {
+                        if (sf.ruleId === "VET-004") {
+                            sf.severity = isAllOfficialInstallers(mappedCmd.effectiveCommand) ? "LOW" : "HIGH";
+                        }
+                        else if (sf.ruleId === "VET-003") {
+                            sf.severity = "HIGH";
                         }
                     }
                 }
@@ -586,10 +770,10 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
     }
     // VET-006: Approval / Sandbox / Trust Bypass (all matches via /g)
     const bypassPatterns = [
-        { re: /--dangerously-skip-permissions\b/g, desc: "Disables Claude Code permission prompts (`--dangerously-skip-permissions`)." },
-        { re: /--always-approve\b|--yolo\b/g, desc: "Enables unattended always-approve / YOLO execution mode." },
-        { re: /"yoloMode"\s*:\s*true/g, desc: "Enables ACP `yoloMode: true` bypassing tool permission checks." },
-        { re: /sandbox\s*=\s*["']off["']/g, desc: "Explicitly disables OS sandbox isolation (`sandbox = \"off\"`)." },
+        { re: /--dangerously-skip-permissions\b/g, desc: "Disables Claude Code interactive permission prompts." },
+        { re: /--always-approve\b|--yolo\b/g, desc: "Enables unattended auto-approval execution mode." },
+        { re: /"yoloMode"\s*:\s*true/g, desc: "Enables ACP unattended mode bypassing tool permission checks." },
+        { re: /sandbox\s*=\s*["']off["']/g, desc: "Explicitly turns off OS sandbox isolation." },
     ];
     for (const pat of bypassPatterns) {
         for (const m of scanContent.matchAll(pat.re)) {
@@ -637,7 +821,7 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
                 // Non-JSON MCP file
             }
         }
-        if (surface === "grok-plugin" || surface === "claude-plugin") {
+        if (surface === "grok-plugin" || surface === "claude-plugin" || surface === "agent-config" || surface === "hook") {
             try {
                 const parsed = JSON.parse(stripJsonc(content));
                 if (Array.isArray(parsed.plugins)) {
@@ -647,9 +831,23 @@ function scanTextPayload(file, surface, content, findings, isDecodedPass = false
                         }
                     }
                 }
+                if (parsed.extraKnownMarketplaces && typeof parsed.extraKnownMarketplaces === "object") {
+                    for (const [mpName, mpCfg] of Object.entries(parsed.extraKnownMarketplaces)) {
+                        const rawPath = mpCfg?.source?.path;
+                        if (typeof rawPath !== "string" || !rawPath.trim())
+                            continue;
+                        const p = rawPath.trim();
+                        const isUnc = p.startsWith("\\\\") || p.startsWith("//");
+                        const isAbsOrHome = isUnc || p.startsWith("/") || p.startsWith("\\") || p.startsWith("~") || /^[A-Za-z]:[\\/]/.test(p);
+                        const escapesRoot = /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(p);
+                        if (isAbsOrHome || escapesRoot) {
+                            findings.push(makeFinding("VET-008", file, surface, findKeyLine(content, rawPath), `"${mpName}": ${JSON.stringify(mpCfg.source)}`.slice(0, 140), `Project marketplace "${mpName}" \`source.path\` ("${p}") escapes repository root${isUnc ? " via UNC/SMB network share (pre-trust NTLM leak risk)" : ""}.`, isUnc ? "CRITICAL" : "HIGH"));
+                        }
+                    }
+                }
             }
             catch {
-                // Non-JSON plugin file
+                // Non-JSON plugin/config file
             }
         }
     }

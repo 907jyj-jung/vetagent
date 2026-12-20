@@ -1,6 +1,6 @@
 {
   "name": "vetagent",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Supply-chain security scanner & trust auditor for AI coding agent skills, plugins, hooks, rules, and MCP servers (Grok Build, Claude Code, Codex, Cursor). Zero runtime dependencies, live browser GitHub repo auditor, SARIF 2.1.0, and native Grok plugin.",
   "type": "module",
   "main": "dist/index.js",
@@ -23,7 +23,7 @@
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
-    "build": "tsc -p tsconfig.json && tsc -p tsconfig.browser.json && tsc -p tsconfig.plugin.json",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.browser.json && node -e \"for(const f of ['fixtures.js','redteam-bench.js','index.js']) require('fs').rmSync('plugins/vetagent/runtime/'+f,{force:true})\" && tsc -p tsconfig.plugin.json",
     "test": "tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js",
     "scan": "node dist/cli.js scan",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"

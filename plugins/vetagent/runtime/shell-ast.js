@@ -652,12 +652,17 @@ export function analyzeShellContent(content, isJsonOrMarkdown, recursionDepth = 
                 // Non-JSON or malformed JSON — regex command extractor above already handled "command"
             }
         }
-        // 3. Markdown fenced shell blocks (```sh / ```bash / ```zsh / ```shell / ```powershell)
-        const fenceRe = /```(?:sh|bash|zsh|shell|console|powershell|ps1)?\s*\r?\n([\s\S]*?)```/gi;
+        // 3. Markdown fenced code blocks: scan ALL fences in sequence so closing ``` of ```python / ```json
+        //    is NEVER mistaken for an opening untagged ``` fence swallowing Markdown tables/prose in between!
+        const SHELL_FENCE_LANGS = new Set(["", "sh", "bash", "zsh", "shell", "console", "powershell", "ps1"]);
+        const fenceRe = /```([a-zA-Z0-9_+-]*)[ \t]*\r?\n([\s\S]*?)```/g;
         let fm;
         while ((fm = fenceRe.exec(content)) !== null) {
+            const lang = (fm[1] ?? "").trim().toLowerCase();
+            if (!SHELL_FENCE_LANGS.has(lang))
+                continue;
             const lineNum = content.slice(0, fm.index).split(/\r?\n/).length + 1;
-            pushBlock(fm[1], lineNum);
+            pushBlock(fm[2], lineNum);
         }
     }
     const commands = [];

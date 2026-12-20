@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { getAttackFixtures } from "./fixtures.js";
 import { collectLocalAgentFiles } from "./fs-scanner.js";
 import { fetchGitHubAgentFiles, parseGitHubTarget } from "./github-fetcher.js";
 import { evaluatePreToolPayload, runSessionStartHook } from "./hook-runner.js";
 import { runLlmSemanticAudit } from "./llm-auditor.js";
 import { startVetagentMcp } from "./mcp-server.js";
-import { runRedTeamBenchmark } from "./redteam-bench.js";
 import { exportSarif } from "./sarif.js";
 import { sanitizeAgentText, scanVirtualFiles } from "./scanner.js";
 import type { AuditReport, IgnoreConfig, LlmProvider, VirtualFile } from "./types.js";
 import { VETAGENT_VERSION } from "./version.js";
+
+const FIXTURES_MODULE_SPEC = "./fixtures.js";
+const REDTEAM_MODULE_SPEC = "./redteam-bench.js";
 
 const HELP = `
 vetagent v${VETAGENT_VERSION} — Supply-Chain Security Engine for AI Coding Agents
@@ -24,7 +25,7 @@ USAGE
            [--token <github-token>]
            [--llm grok|claude|openai|gemini] [--model <id>]
            [--fail-on critical|high|medium]
-  vetagent redteam [--format text|json]    Run 45-case adversarial evasion benchmark (VetAgent vs Naive Regex)
+  vetagent redteam [--format text|json]    Run 48-case adversarial evasion benchmark (VetAgent vs Naive Regex)
   vetagent sanitize <file> [--write]       Strip invisible Unicode Tag-Block, Variation Selectors, BiDi & Zero-Width chars
   vetagent batch <owner/repo1> <owner/repo2> ... [--token <github-token>] [--format md|json]
   vetagent playground                      Run built-in attack specimens
@@ -221,6 +222,21 @@ async function main(): Promise<void> {
     if (format !== "text" && format !== "json") {
       throw new UsageError(`Invalid --format value: "${format}". Expected text or json.`);
     }
+    const { runRedTeamBenchmark } = (await import(REDTEAM_MODULE_SPEC)) as {
+      runRedTeamBenchmark: () => {
+        totalCases: number;
+        naiveBaseline: { recallPct: number; fprPct: number; precisionPct: number; f1Pct: number };
+        vetagentV2: { recallPct: number; fprPct: number; precisionPct: number; f1Pct: number };
+        cases: Array<{
+          id: string;
+          name: string;
+          expectedMalicious: boolean;
+          naiveRegexCaught: boolean;
+          vetagentCaught: boolean;
+          vetagentTopRule: string;
+        }>;
+      };
+    };
     const bench = runRedTeamBenchmark();
     if (format === "json") {
       console.log(JSON.stringify(bench, null, 2));
@@ -247,6 +263,9 @@ async function main(): Promise<void> {
 
   if (cmd === "playground") {
     parseCommandArgs(rest, new Set(), new Set());
+    const { getAttackFixtures } = (await import(FIXTURES_MODULE_SPEC)) as {
+      getAttackFixtures: () => Array<{ name: string; files: VirtualFile[] }>;
+    };
     for (const fx of getAttackFixtures()) {
       const report = scanVirtualFiles(fx.name, fx.files);
       console.log(formatTextReport(report));
@@ -321,7 +340,7 @@ async function main(): Promise<void> {
     const results: Array<{ repo: string; report?: AuditReport; error?: string }> = [];
     for (const t of targets) {
       try {
-        const fetched = await fetchGitHubAgentFiles(t, { token, maxFiles: 35 });
+        const fetched = await fetchGitHubAgentFiles(t, { token, maxFiles: 40 });
         if (fetched.truncated) {
           process.stderr.write(`[WARN] GitHub tree/file list for ${fetched.target} was truncated at cap.\n`);
         }
