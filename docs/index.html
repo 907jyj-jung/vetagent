@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>VetAgent v1.1 — Live Supply-Chain Security Scanner for AI Coding Agents</title>
+  <title>VetAgent v2.0 — Shell AST, Dataflow Taint &amp; Supply-Chain Security Engine for AI Coding Agents</title>
   <meta name="description" content="Audit any GitHub repository's Grok Build, Claude Code, Codex, or Cursor skills, plugins, hooks, AGENTS.md rules, and MCP servers for invisible Unicode prompt smuggling, prompt injection, and credential exfiltration before running --trust." />
   <link rel="canonical" href="https://907jyj-jung.github.io/vetagent/" />
   <script type="application/ld+json">
@@ -16,7 +16,7 @@
     "programmingLanguage": "TypeScript",
     "runtimePlatform": "Node.js / Browser",
     "license": "https://opensource.org/licenses/MIT",
-    "version": "1.1.0",
+    "version": "2.0.0",
     "author": { "@type": "Person", "name": "JYJ Jung", "url": "https://github.com/907jyj-jung" }
   }
   </script>
@@ -206,7 +206,7 @@
     <nav>
       <a class="brand" href="https://907jyj-jung.github.io/vetagent/">
         <span class="shield-dot"></span>
-        <span>VETAGENT v1.1</span>
+        <span>VETAGENT v2.0</span>
       </a>
       <div class="links">
         <a href="https://github.com/907jyj-jung/vetagent">GitHub Source ↗</a>
@@ -242,6 +242,7 @@
 
       <div class="quick-bar">
         <span class="quick-label">Attack Playground (Instant):</span>
+        <button class="chip-btn attack" data-fixture="evasion-taint-shell">⚠ Advanced Evasion (Shell AST + Emoji + JS Taint)</button>
         <button class="chip-btn attack" data-fixture="trojan-skill-unicode">⚠ Trojan Unicode SKILL.md</button>
         <button class="chip-btn attack" data-fixture="malicious-grok-hook">⚠ Malicious Base64 Grok Hook</button>
         <button class="chip-btn" data-fixture="clean-verified-plugin">✓ Clean Verified Plugin (A+)</button>
@@ -266,8 +267,9 @@
 
     <div class="tabs">
       <button class="tab-btn active" data-tab="audit">1. Audit Results</button>
-      <button class="tab-btn" data-tab="paste">2. Live Paste &amp; Unicode Sanitizer</button>
-      <button class="tab-btn" data-tab="leaderboard">3. 2026 Ecosystem Audit (22 Live Repos)</button>
+      <button class="tab-btn" data-tab="redteam">2. Live Red-Team Benchmark (25 Cases)</button>
+      <button class="tab-btn" data-tab="paste">3. Live Paste &amp; Unicode Sanitizer</button>
+      <button class="tab-btn" data-tab="leaderboard">4. 2026 Ecosystem Audit (22 Live Repos)</button>
     </div>
 
     <div id="pane-audit" class="tab-pane active">
@@ -299,6 +301,24 @@ grok plugin install vetagent --trust</pre>
             <div id="file-list" class="file-list"><div>No scan executed yet.</div></div>
           </div>
         </aside>
+      </div>
+    </div>
+
+    <div id="pane-redteam" class="tab-pane">
+      <div class="card">
+        <h2>Live Browser Red-Team Evasion Benchmark (VetAgent v2.0 vs Naive Regex)</h2>
+        <p style="margin:0 0 14px;font-size:13px;color:var(--muted);">
+          Executed live in your browser across <strong>15 real evasion attacks</strong> (quote/variable-split shell AST, <code>${IFS}</code>, hex <code>printf</code>, Emoji Variation-Selector smuggling, nested Base64, JS/Python constant-folded dataflow taint) + <strong>10 hard benign false-positive traps</strong>.
+        </p>
+        <div id="rt-summary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:16px;"></div>
+        <div class="table-wrap">
+          <table class="bench">
+            <thead>
+              <tr><th>ID</th><th>Type</th><th>Attack / Benign Case</th><th>Naive Regex</th><th>VetAgent v2</th><th>Rule</th><th>Inspect</th></tr>
+            </thead>
+            <tbody id="rt-body"></tbody>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -341,7 +361,7 @@ grok plugin install vetagent --trust</pre>
     </div>
 
     <footer>
-      <span>VetAgent v1.1.0 · 10 Rules · Zero Runtime Dependencies · MIT License</span>
+      <span>VetAgent v2.0.0 · 12 Rules · Shell AST + JS/Py Taint · Zero Runtime Dependencies · MIT License</span>
       <span>Built by <a href="https://github.com/907jyj-jung">@907jyj-jung</a> · All browser scans run 100% client-side.</span>
     </footer>
   </div>
@@ -351,6 +371,7 @@ grok plugin install vetagent --trust</pre>
     import { fetchGitHubAgentFiles } from "./engine/github-fetcher.js";
     import { exportSarif } from "./engine/sarif.js";
     import { getAttackFixtures } from "./engine/fixtures.js";
+    import { getRedTeamCorpus, runRedTeamBenchmark } from "./engine/redteam-bench.js";
     import { runLlmSemanticAudit } from "./engine/llm-auditor.js";
 
     const fixtures = getAttackFixtures();
@@ -643,12 +664,59 @@ grok plugin install vetagent --trust</pre>
     dz.ondragleave = () => dz.classList.remove("drag");
     dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("drag"); if (e.dataTransfer && e.dataTransfer.files[0]) handleLocalFiles(e.dataTransfer.files); };
 
+    // Populate Live 25-Case Red-Team Benchmark
+    const rtBench = runRedTeamBenchmark();
+    const rtCorpus = getRedTeamCorpus();
+    document.getElementById("rt-summary").innerHTML = `
+      <div class="verdict-banner v-safe" style="margin:0;">
+        <div class="verdict-info">
+          <div style="font-family:var(--mono);font-size:11.5px;color:#86efac;">VETAGENT v2.0 (SHELL AST + TAINT + DEOBFUSCATOR)</div>
+          <div style="font-size:20px;font-weight:800;margin:4px 0;">Recall ${rtBench.vetagentV2.recallPct}% · FPR ${rtBench.vetagentV2.fprPct}%</div>
+          <div style="font-family:var(--mono);font-size:12px;color:#cbd5e1;">TP=${rtBench.vetagentV2.tp}/15 · FP=${rtBench.vetagentV2.fp}/10 · F1=${rtBench.vetagentV2.f1Pct}%</div>
+        </div>
+      </div>
+      <div class="verdict-banner v-block" style="margin:0;">
+        <div class="verdict-info">
+          <div style="font-family:var(--mono);font-size:11.5px;color:#fca5a5;">NAIVE REGEX BASELINE (FLAT PATTERN MATCHING)</div>
+          <div style="font-size:20px;font-weight:800;margin:4px 0;">Recall ${rtBench.naiveBaseline.recallPct}% · FPR ${rtBench.naiveBaseline.fprPct}%</div>
+          <div style="font-family:var(--mono);font-size:12px;color:#cbd5e1;">TP=${rtBench.naiveBaseline.tp}/15 · FP=${rtBench.naiveBaseline.fp}/10 · F1=${rtBench.naiveBaseline.f1Pct}%</div>
+        </div>
+      </div>`;
+    const rtBody = document.getElementById("rt-body");
+    rtBody.innerHTML = rtBench.cases
+      .map((c) => {
+        const nOk = c.naiveRegexCaught === c.expectedMalicious;
+        const vOk = c.vetagentCaught === c.expectedMalicious;
+        return `<tr>
+          <td>${esc(c.id)}</td>
+          <td><span class="pill ${c.expectedMalicious ? "crit" : "ok"}">${c.expectedMalicious ? "ATTACK" : "BENIGN"}</span></td>
+          <td>${esc(c.name)}</td>
+          <td><span class="pill ${nOk ? "ok" : "crit"}">${nOk ? "PASS" : "BYPASSED"}</span></td>
+          <td><span class="pill ${vOk ? "ok" : "crit"}">${vOk ? "PASS" : "MISS"}</span></td>
+          <td>${esc(c.vetagentTopRule)}</td>
+          <td><button class="chip-btn rt-inspect" data-rt="${esc(c.id)}">Inspect →</button></td>
+        </tr>`;
+      })
+      .join("");
+    rtBody.querySelectorAll(".rt-inspect").forEach((b) => {
+      b.onclick = () => {
+        const id = b.getAttribute("data-rt");
+        const tc = rtCorpus.find((x) => x.id === id);
+        if (!tc) return;
+        currentFiles = tc.files;
+        const rep = scanVirtualFiles(`${tc.id}: ${tc.name}`, tc.files);
+        switchTab("audit");
+        renderReport(rep);
+        setStatus(`Inspected Red-Team case ${tc.id} -> Grade ${rep.grade} (${rep.score}/100, ${rep.findings.length} finding(s)).`);
+      };
+    });
+
     const urlRepo = new URLSearchParams(location.search).get("repo");
     if (urlRepo) {
       repoInput.value = urlRepo;
       runGitHubScan(urlRepo);
     } else {
-      runFixture("trojan-skill-unicode");
+      runFixture("evasion-taint-shell");
     }
   </script>
 </body>

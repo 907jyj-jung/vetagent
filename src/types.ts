@@ -29,7 +29,9 @@ export interface RuleDefinition {
     | "persistence"
     | "supply-chain"
     | "untrusted-network"
-    | "secret-exposure";
+    | "secret-exposure"
+    | "shell-evasion"
+    | "taint-flow";
   owaspLlm: string;
   cwe: string;
   description: string;

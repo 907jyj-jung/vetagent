@@ -1,0 +1,13 @@
+export { RULE_CATALOG, classifyAgentSurface, isAgentSurfacePath } from "./rules.js";
+export { detectUnicodeSmuggling, encodeUnicodeTagPayload, encodeVariationSelectorPayload, extractEncodedBlobs, } from "./deobfuscate.js";
+export { analyzeShellContent } from "./shell-ast.js";
+export { analyzeScriptTaint, foldScriptConstants } from "./script-taint.js";
+export { extractUnicodeTagSmuggling, sanitizeAgentText, scanVirtualFiles } from "./scanner.js";
+export { exportSarif } from "./sarif.js";
+export { parseGitHubTarget, fetchGitHubAgentFiles } from "./github-fetcher.js";
+export { runLlmSemanticAudit } from "./llm-auditor.js";
+export { getAttackFixtures } from "./fixtures.js";
+export { getRedTeamCorpus, runRedTeamBenchmark } from "./redteam-bench.js";
+export { collectLocalAgentFiles } from "./fs-scanner.js";
+export { runSessionStartHook, evaluatePreToolPayload } from "./hook-runner.js";
+export { handleVetagentMcp, startVetagentMcp } from "./mcp-server.js";

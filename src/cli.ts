@@ -6,13 +6,14 @@ import { fetchGitHubAgentFiles, parseGitHubTarget } from "./github-fetcher.js";
 import { evaluatePreToolPayload, runSessionStartHook } from "./hook-runner.js";
 import { runLlmSemanticAudit } from "./llm-auditor.js";
 import { startVetagentMcp } from "./mcp-server.js";
+import { runRedTeamBenchmark } from "./redteam-bench.js";
 import { exportSarif } from "./sarif.js";
 import { sanitizeAgentText, scanVirtualFiles } from "./scanner.js";
 import type { AuditReport, LlmProvider, VirtualFile } from "./types.js";
 
 const HELP = `
-vetagent v1.1.0 — Supply-Chain Security Scanner & Trust Auditor for AI Coding Agents
-Audit Skills (SKILL.md), Grok/Claude Plugins, Hooks, Rules (AGENTS.md), and MCP Servers BEFORE running --trust.
+vetagent v2.0.0 — Supply-Chain Security Engine for AI Coding Agents
+Shell AST Symbolic Evaluator · JS/TS/Python Dataflow Taint Analyzer · Multi-Encoding & Emoji-Smuggling Decoder · Grok Build Plugin
 
 USAGE
   vetagent scan <owner/repo | https://github.com/owner/repo | ./local-path>
@@ -20,9 +21,10 @@ USAGE
            [--token <github-token>]
            [--llm grok|claude|openai|gemini] [--model <id>]
            [--fail-on critical|high|medium]
-  vetagent sanitize <file> [--write]       Strip invisible Unicode Tag-Block & BiDi smuggling characters
+  vetagent redteam [--format text|json]    Run 25-case adversarial evasion benchmark (VetAgent v2 vs Naive Regex)
+  vetagent sanitize <file> [--write]       Strip invisible Unicode Tag-Block, Variation Selectors & BiDi overrides
   vetagent batch <owner/repo1> <owner/repo2> ... [--token <github-token>] [--format md|json]
-  vetagent playground                      Run built-in attack specimens (Unicode tag smuggling, Base64 RCE hook, clean plugin)
+  vetagent playground                      Run built-in attack specimens
   vetagent hook session-start              Run Grok Build / Claude Code SessionStart workspace guard hook
   vetagent hook pre-tool                   Run PreToolUse stdin command guard hook
   vetagent mcp                             Start stdio MCP server (3 tools)
@@ -104,6 +106,31 @@ async function main(): Promise<void> {
 
   if (cmd === "mcp") {
     startVetagentMcp();
+    return;
+  }
+
+  if (cmd === "redteam") {
+    const bench = runRedTeamBenchmark();
+    if ((getFlag(args, "--format") ?? "text").toLowerCase() === "json") {
+      console.log(JSON.stringify(bench, null, 2));
+      return;
+    }
+    console.log("\n  VETAGENT v2.0.0 — 25-Case Adversarial Evasion Red-Team Benchmark");
+    console.log("  " + "─".repeat(78));
+    console.log(
+      `  Naive Regex Baseline : Recall=${bench.naiveBaseline.recallPct}%  FPR=${bench.naiveBaseline.fprPct}%  Precision=${bench.naiveBaseline.precisionPct}%  F1=${bench.naiveBaseline.f1Pct}%`,
+    );
+    console.log(
+      `  VetAgent v2.0 Engine : Recall=${bench.vetagentV2.recallPct}%  FPR=${bench.vetagentV2.fprPct}%  Precision=${bench.vetagentV2.precisionPct}%  F1=${bench.vetagentV2.f1Pct}%`,
+    );
+    console.log("  " + "─".repeat(78));
+    for (const c of bench.cases) {
+      const exp = c.expectedMalicious ? "ATTACK" : "BENIGN";
+      const nRes = c.naiveRegexCaught === c.expectedMalicious ? "OK  " : "MISS";
+      const vRes = c.vetagentCaught === c.expectedMalicious ? "OK  " : "MISS";
+      console.log(`  [${c.id}] ${exp} | Naive:${nRes} | VetAgent:${vRes} | ${c.vetagentTopRule.padEnd(20)} | ${c.name}`);
+    }
+    console.log("");
     return;
   }
 

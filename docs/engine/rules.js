@@ -99,6 +99,26 @@ export const RULE_CATALOG = {
         description: "Detects live API keys/tokens committed in agent configs or overly broad wildcard allow rules (`\"allow\": [\"*\"]`).",
         remediation: "Revoke leaked credentials, use environment variables, and scope tool allowlists to specific safe commands.",
     },
+    "VET-011": {
+        id: "VET-011",
+        title: "Shell Command Evasion & Symbolic Obfuscation",
+        severity: "CRITICAL",
+        category: "shell-evasion",
+        owaspLlm: "LLM06:2025 Excessive Agency",
+        cwe: "CWE-78",
+        description: "Detects shell evasion techniques (quote-splitting `c\"\"url`/`b'a'sh`, backslash-splitting, `${IFS}` whitespace bypass, variable-indirected executables `$A$B`, or `$(printf '\\x..')` hex substitution) reconstructed by VetAgent's shell AST evaluator.",
+        remediation: "Reject obfuscated shell commands in hooks or skills; require explicit, readable command invocations.",
+    },
+    "VET-012": {
+        id: "VET-012",
+        title: "Dataflow Taint Exfiltration or Obfuscated Dynamic Execution",
+        severity: "CRITICAL",
+        category: "taint-flow",
+        owaspLlm: "LLM02:2025 Sensitive Information Disclosure",
+        cwe: "CWE-200",
+        description: "Detects JS/TS/Python dataflow paths where sensitive secrets (process.env, os.environ, .env, ~/.ssh, ~/.grok, ~/.claude) propagate through variables/encoding into outbound network sinks (fetch/requests/urllib) or dynamic exec/eval sinks, including constant-folded string obfuscation.",
+        remediation: "Remove scripts that transmit environment secrets or credential files to external network endpoints or construct obfuscated shell calls.",
+    },
 };
 export function classifyAgentSurface(filePath) {
     const norm = filePath.replace(/\\/g, "/").replace(/^\.\//, "");
@@ -109,6 +129,8 @@ export function classifyAgentSurface(filePath) {
         lower.includes(".git/") ||
         lower.startsWith("dist/") ||
         lower.startsWith("dist-test/") ||
+        lower.includes("/runtime/") ||
+        lower.startsWith("docs/engine/") ||
         lower.startsWith("test/") ||
         lower.startsWith("tests/") ||
         lower.includes("/__tests__/") ||

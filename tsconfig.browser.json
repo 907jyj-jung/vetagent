@@ -13,10 +13,14 @@
   "include": [
     "src/types.ts",
     "src/rules.ts",
+    "src/deobfuscate.ts",
+    "src/shell-ast.ts",
+    "src/script-taint.ts",
     "src/scanner.ts",
     "src/sarif.ts",
     "src/github-fetcher.ts",
     "src/llm-auditor.ts",
-    "src/fixtures.ts"
+    "src/fixtures.ts",
+    "src/redteam-bench.ts"
   ]
 }

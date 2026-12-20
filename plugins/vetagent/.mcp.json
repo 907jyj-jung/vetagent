@@ -2,7 +2,7 @@
   "mcpServers": {
     "vetagent": {
       "command": "node",
-      "args": ["./dist/cli.js", "mcp"]
+      "args": ["${GROK_PLUGIN_ROOT}/runtime/cli.js", "mcp"]
     }
   }
 }

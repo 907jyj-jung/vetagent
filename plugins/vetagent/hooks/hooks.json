@@ -5,7 +5,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./dist/cli.js hook session-start"
+            "command": "node \"${GROK_PLUGIN_ROOT}/runtime/cli.js\" hook session-start"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${GROK_PLUGIN_ROOT}/runtime/cli.js\" hook pre-tool"
           }
         ]
       }
