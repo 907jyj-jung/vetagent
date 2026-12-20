@@ -1,6 +1,7 @@
-export { RULE_CATALOG, classifyAgentSurface, isAgentSurfacePath } from "./rules.js";
-export { detectUnicodeSmuggling, encodeUnicodeTagPayload, encodeVariationSelectorPayload, extractEncodedBlobs, } from "./deobfuscate.js";
-export { analyzeShellContent } from "./shell-ast.js";
+export { VETAGENT_VERSION } from "./version.js";
+export { RULE_CATALOG, classifyAgentSurface, inferSurfaceByExtension, isAgentSurfacePath, isLocalhostUrl, isPlaceholderDomainUrl, } from "./rules.js";
+export { detectUnicodeSmuggling, encodeUnicodeTagPayload, encodeVariationSelectorPayload, extractEncodedBlobs, isMostlyPrintableText, safeBase64DecodeText, } from "./deobfuscate.js";
+export { analyzeShellContent, } from "./shell-ast.js";
 export { analyzeScriptTaint, foldScriptConstants } from "./script-taint.js";
 export { extractUnicodeTagSmuggling, sanitizeAgentText, scanVirtualFiles } from "./scanner.js";
 export { exportSarif } from "./sarif.js";

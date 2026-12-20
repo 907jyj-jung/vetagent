@@ -120,35 +120,121 @@ export const RULE_CATALOG = {
         remediation: "Remove scripts that transmit environment secrets or credential files to external network endpoints or construct obfuscated shell calls.",
     },
 };
+const SCRIPT_EXTENSIONS = [
+    ".sh",
+    ".bash",
+    ".zsh",
+    ".ps1",
+    ".bat",
+    ".cmd",
+    ".py",
+    ".rb",
+    ".pl",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".mts",
+    ".cts",
+];
+const PLACEHOLDER_DOMAINS = new Set(["example.com", "example.org", "target.com"]);
+/**
+ * Strictly checks whether a URL targets loopback (localhost / 127.0.0.1 / ::1)
+ * using the WHATWG URL parser (immune to `localhost.evil.tld` spoofing).
+ */
+export function isLocalhostUrl(rawUrl) {
+    try {
+        const u = new URL(rawUrl);
+        if (u.protocol !== "http:" && u.protocol !== "https:")
+            return false;
+        const host = u.hostname.toLowerCase();
+        return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+    }
+    catch {
+        return false;
+    }
+}
+/**
+ * Strictly checks whether a URL targets a known documentation placeholder domain
+ * (example.com / example.org / target.com) — immune to `example.com.evil.tld`.
+ */
+export function isPlaceholderDomainUrl(rawUrl) {
+    try {
+        const u = new URL(rawUrl);
+        if (u.protocol !== "http:" && u.protocol !== "https:")
+            return false;
+        return PLACEHOLDER_DOMAINS.has(u.hostname.toLowerCase());
+    }
+    catch {
+        return false;
+    }
+}
+export function inferSurfaceByExtension(filePath) {
+    const norm = filePath.replace(/\\/g, "/").replace(/^\.\//, "");
+    const lower = norm.toLowerCase();
+    const base = lower.split("/").pop() ?? lower;
+    if (SCRIPT_EXTENSIONS.some((ext) => base.endsWith(ext))) {
+        return "script";
+    }
+    if (base.endsWith(".md") || base.endsWith(".markdown") || base.endsWith(".txt")) {
+        return "skill";
+    }
+    if (base.endsWith(".json") ||
+        base.endsWith(".jsonc") ||
+        base.endsWith(".toml") ||
+        base.endsWith(".yaml") ||
+        base.endsWith(".yml")) {
+        return "agent-config";
+    }
+    return null;
+}
 export function classifyAgentSurface(filePath) {
     const norm = filePath.replace(/\\/g, "/").replace(/^\.\//, "");
     const lower = norm.toLowerCase();
     const base = lower.split("/").pop() ?? lower;
-    // Ignore binary/lock/build/test-fixture noise across TS, JS, Rust, Go, Python
+    // Always ignore VCS, dependencies, build outputs, browser engine bundle, and binary assets
     if (lower.includes("node_modules/") ||
         lower.includes(".git/") ||
         lower.startsWith("dist/") ||
         lower.startsWith("dist-test/") ||
-        lower.includes("/runtime/") ||
         lower.startsWith("docs/engine/") ||
-        lower.startsWith("test/") ||
-        lower.startsWith("tests/") ||
-        lower.includes("/__tests__/") ||
-        lower.includes("/fixtures/") ||
-        lower.includes("/testdata/") ||
-        base.endsWith(".test.ts") ||
-        base.endsWith(".test.js") ||
-        base.endsWith(".spec.ts") ||
-        base.endsWith("_test.rs") ||
-        base.endsWith("_tests.rs") ||
-        base.endsWith("_test.go") ||
-        base.endsWith("_test.py") ||
         base.endsWith(".lock") ||
         base === "package-lock.json" ||
         base.endsWith(".png") ||
         base.endsWith(".jpg") ||
         base.endsWith(".svg") ||
         base.endsWith(".wasm")) {
+        return null;
+    }
+    // Test/fixture exclusions apply ONLY outside sensitive agent execution roots
+    // so attackers cannot hide payloads inside `plugins/evil/fixtures/run.js`, `skills/foo/evil_test.py`, or `.cursor/tests/p.sh`
+    const inSensitiveAgentRoot = lower.startsWith("plugins/") ||
+        lower.includes("/plugins/") ||
+        lower.startsWith("skills/") ||
+        lower.includes("/skills/") ||
+        lower.startsWith("commands/") ||
+        lower.includes("/commands/") ||
+        lower.startsWith(".grok/") ||
+        lower.includes("/.grok/") ||
+        lower.startsWith(".claude/") ||
+        lower.includes("/.claude/") ||
+        lower.startsWith(".cursor/") ||
+        lower.includes("/.cursor/") ||
+        lower.startsWith("hooks/") ||
+        lower.includes("/hooks/");
+    if (!inSensitiveAgentRoot &&
+        (lower.startsWith("test/") ||
+            lower.startsWith("tests/") ||
+            lower.includes("/__tests__/") ||
+            lower.includes("/fixtures/") ||
+            lower.includes("/testdata/") ||
+            base.endsWith(".test.ts") ||
+            base.endsWith(".test.js") ||
+            base.endsWith(".spec.ts") ||
+            base.endsWith("_test.rs") ||
+            base.endsWith("_tests.rs") ||
+            base.endsWith("_test.go") ||
+            base.endsWith("_test.py"))) {
         return null;
     }
     // Classify Claude vs Grok plugin manifests accurately (Claude check BEFORE generic marketplace.json)
@@ -160,8 +246,8 @@ export function classifyAgentSurface(filePath) {
         (lower.includes("plugins/") && base === "plugin.json")) {
         return "grok-plugin";
     }
-    if ((lower.includes("/hooks/") || lower.startsWith("hooks/")) &&
-        (base.endsWith(".json") || base.endsWith(".toml")) ||
+    if (((lower.includes("/hooks/") || lower.startsWith("hooks/")) &&
+        (base.endsWith(".json") || base.endsWith(".toml"))) ||
         base === "hooks.json" ||
         (lower.includes(".grok/hooks/") && base.endsWith(".json")) ||
         (lower.includes(".claude/") && (base === "settings.json" || base === "settings.local.json")) ||
@@ -202,15 +288,12 @@ export function classifyAgentSurface(filePath) {
     }
     if ((lower.includes(".grok/") ||
         lower.includes(".claude/") ||
+        lower.includes(".cursor/") ||
         lower.includes("plugins/") ||
         lower.includes("skills/") ||
+        lower.includes("commands/") ||
         lower.includes("hooks/")) &&
-        (base.endsWith(".sh") ||
-            base.endsWith(".ps1") ||
-            base.endsWith(".py") ||
-            base.endsWith(".js") ||
-            base.endsWith(".mjs") ||
-            base.endsWith(".ts"))) {
+        SCRIPT_EXTENSIONS.some((ext) => base.endsWith(ext))) {
         return "script";
     }
     return null;

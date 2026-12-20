@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
-import { isAgentSurfacePath } from "./rules.js";
+import { basename, join, relative, resolve } from "node:path";
+import { classifyAgentSurface, inferSurfaceByExtension, isAgentSurfacePath } from "./rules.js";
 import type { VirtualFile } from "./types.js";
 
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "dist-test", "target", ".next", "build", "coverage"]);
@@ -42,7 +42,10 @@ export function collectLocalAgentFiles(rootDir: string, maxFiles = 120): Virtual
   const rootStat = statSync(absRoot);
   if (rootStat.isFile()) {
     const content = readFileSync(absRoot, "utf8");
-    return [{ path: absRoot.replace(/\\/g, "/"), content }];
+    const displayPath = basename(absRoot);
+    const normFull = absRoot.replace(/\\/g, "/");
+    const surface = classifyAgentSurface(normFull) ?? inferSurfaceByExtension(displayPath) ?? undefined;
+    return [{ path: displayPath, content, surface }];
   }
 
   walk(absRoot, 0);

@@ -1,8 +1,11 @@
+import { existsSync, realpathSync } from "node:fs";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { collectLocalAgentFiles } from "./fs-scanner.js";
 import { fetchGitHubAgentFiles } from "./github-fetcher.js";
 import { exportSarif } from "./sarif.js";
 import { scanVirtualFiles } from "./scanner.js";
+import { VETAGENT_VERSION } from "./version.js";
 
 interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -11,11 +14,14 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
+const MAX_CONTENT_BYTES = 500_000;
+const MAX_LOCAL_FILES = 120;
+
 const TOOLS = [
   {
     name: "vet_github_repo",
     description:
-      "Audit any public GitHub repository's AI coding agent skills (SKILL.md), plugins (.grok-plugin/.claude-plugin), hooks, rules (AGENTS.md/CLAUDE.md), and MCP configs before installing with --trust.",
+      "Audit any public or private GitHub repository's AI coding agent skills (SKILL.md), plugins (.grok-plugin/.claude-plugin), hooks, rules (AGENTS.md/CLAUDE.md), and MCP configs before installing with --trust.",
     inputSchema: {
       type: "object",
       required: ["repo"],
@@ -53,6 +59,31 @@ const TOOLS = [
   },
 ];
 
+function canonicalizePath(rawPath: string): string {
+  const abs = resolve(rawPath);
+  try {
+    return existsSync(abs) ? realpathSync(abs) : abs;
+  } catch {
+    return abs;
+  }
+}
+
+function validateLocalTarget(rawPath: string): string {
+  if (rawPath.includes("\0")) {
+    throw new Error("Invalid path: null byte not allowed.");
+  }
+  const absTarget = canonicalizePath(rawPath);
+  const allowedRoot = process.env.VETAGENT_MCP_ROOT;
+  if (allowedRoot) {
+    const absRoot = canonicalizePath(allowedRoot);
+    const rel = relative(absRoot, absTarget);
+    if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || rel.startsWith("../")) {
+      throw new Error(`Access denied: target "${rawPath}" escapes VETAGENT_MCP_ROOT.`);
+    }
+  }
+  return absTarget;
+}
+
 export async function handleVetagentMcp(req: JsonRpcRequest): Promise<Record<string, unknown> | null> {
   const { id, method, params } = req;
   if (method === "notifications/initialized" || method === "notifications/cancelled") return null;
@@ -63,7 +94,7 @@ export async function handleVetagentMcp(req: JsonRpcRequest): Promise<Record<str
       result: {
         protocolVersion: "2024-11-05",
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "vetagent", version: "2.0.0" },
+        serverInfo: { name: "vetagent", version: VETAGENT_VERSION },
       },
     };
   }
@@ -86,9 +117,10 @@ export async function handleVetagentMcp(req: JsonRpcRequest): Promise<Record<str
         };
       }
       if (toolName === "vet_local_repo") {
-        const target = String(args.path ?? ".");
-        const files = collectLocalAgentFiles(target);
-        const report = scanVirtualFiles(target, files);
+        const rawTarget = String(args.path ?? ".");
+        const safeTarget = validateLocalTarget(rawTarget);
+        const files = collectLocalAgentFiles(safeTarget, MAX_LOCAL_FILES);
+        const report = scanVirtualFiles(rawTarget, files);
         const out = args.sarif ? exportSarif(report) : report;
         return {
           jsonrpc: "2.0",
@@ -97,9 +129,12 @@ export async function handleVetagentMcp(req: JsonRpcRequest): Promise<Record<str
         };
       }
       if (toolName === "vet_file_content") {
-        const report = scanVirtualFiles(String(args.path ?? "SKILL.md"), [
-          { path: String(args.path ?? "SKILL.md"), content: String(args.content ?? "") },
-        ]);
+        const content = String(args.content ?? "");
+        if (Buffer.byteLength(content, "utf8") > MAX_CONTENT_BYTES) {
+          throw new Error(`Content exceeds maximum allowed size (${MAX_CONTENT_BYTES} bytes).`);
+        }
+        const filePath = String(args.path ?? "SKILL.md");
+        const report = scanVirtualFiles(filePath, [{ path: filePath, content }]);
         return {
           jsonrpc: "2.0",
           id,
@@ -124,17 +159,28 @@ export async function handleVetagentMcp(req: JsonRpcRequest): Promise<Record<str
 
 export function startVetagentMcp(): void {
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
-  rl.on("line", async (line) => {
+  const processLine = async (line: string): Promise<void> => {
     const trimmed = line.trim();
     if (!trimmed) return;
     let req: JsonRpcRequest;
     try {
       req = JSON.parse(trimmed) as JsonRpcRequest;
     } catch {
-      process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } })}\n`);
+      process.stdout.write(
+        `${JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } })}\n`,
+      );
       return;
     }
     const resp = await handleVetagentMcp(req);
     if (resp) process.stdout.write(`${JSON.stringify(resp)}\n`);
+  };
+
+  rl.on("line", (line) => {
+    void processLine(line).catch((err) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stdout.write(
+        `${JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32603, message: `Internal error: ${msg}` } })}\n`,
+      );
+    });
   });
 }

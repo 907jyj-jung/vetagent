@@ -1,6 +1,6 @@
 {
   "name": "vetagent",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Supply-chain security auditor and SessionStart trust guard for Grok Build, Claude Code, and MCP ecosystems.",
   "author": "JYJ Jung (@907jyj-jung)",
   "license": "MIT",

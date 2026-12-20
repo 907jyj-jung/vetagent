@@ -13,6 +13,13 @@ export type SurfaceKind =
 export interface VirtualFile {
   path: string;
   content: string;
+  surface?: SurfaceKind;
+}
+
+export interface IgnoreConfig {
+  ignoreRules?: string[];
+  ignorePaths?: string[];
+  source?: string;
 }
 
 export interface RuleDefinition {
@@ -65,13 +72,15 @@ export interface AuditReport {
   scannedAt: string;
   engineVersion: string;
   score: number;
-  grade: "A+" | "A" | "B" | "C" | "D" | "F";
-  verdict: "SAFE_TO_TRUST" | "REVIEW_RECOMMENDED" | "DO_NOT_TRUST";
+  grade: "A+" | "A" | "B" | "C" | "D" | "F" | "N/A";
+  verdict: "SAFE_TO_TRUST" | "REVIEW_RECOMMENDED" | "DO_NOT_TRUST" | "NO_SURFACES_FOUND";
   durationMs: number;
   inventory: SurfaceInventory;
   counts: Record<Severity, number>;
   findings: Finding[];
   filesScanned: string[];
+  suppressedCount?: number;
+  suppressionSource?: string;
   llmAudit?: LlmSemanticAuditResult;
 }
 

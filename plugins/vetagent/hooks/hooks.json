@@ -12,6 +12,7 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "Bash|Shell|shell|bash|execute_command|run_command|terminal|sh|exec",
         "hooks": [
           {
             "type": "command",

@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "vetagent",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "description": "Audit third-party skills, plugins, hooks, AGENTS.md rules, and MCP configs for invisible Unicode smuggling, prompt injection, and credential exfiltration before trusting them.",
       "category": "security",
       "homepage": "https://907jyj-jung.github.io/vetagent/",

@@ -1,0 +1,5 @@
+{
+  "ignorePaths": [
+    "plugins/vetagent/runtime/**"
+  ]
+}

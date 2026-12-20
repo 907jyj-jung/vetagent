@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>VetAgent v2.0 — Shell AST, Dataflow Taint &amp; Supply-Chain Security Engine for AI Coding Agents</title>
+  <title>VetAgent v2.1.0 — Shell AST, Dataflow Taint &amp; Supply-Chain Security Engine for AI Coding Agents</title>
   <meta name="description" content="Audit any GitHub repository's Grok Build, Claude Code, Codex, or Cursor skills, plugins, hooks, AGENTS.md rules, and MCP servers for invisible Unicode prompt smuggling, prompt injection, and credential exfiltration before running --trust." />
   <link rel="canonical" href="https://907jyj-jung.github.io/vetagent/" />
   <script type="application/ld+json">
@@ -16,7 +16,7 @@
     "programmingLanguage": "TypeScript",
     "runtimePlatform": "Node.js / Browser",
     "license": "https://opensource.org/licenses/MIT",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "author": { "@type": "Person", "name": "JYJ Jung", "url": "https://github.com/907jyj-jung" }
   }
   </script>
@@ -135,6 +135,7 @@
     .v-safe { background: rgba(34, 197, 94, 0.12); border: 1px solid var(--green); }
     .v-review { background: rgba(245, 158, 11, 0.12); border: 1px solid var(--amber); }
     .v-block { background: rgba(239, 68, 68, 0.14); border: 1px solid var(--red); }
+    .v-neutral { background: rgba(148, 163, 184, 0.10); border: 1px solid var(--border-hi); }
     .grade-badge {
       font-family: var(--mono); font-size: 30px; font-weight: 800; width: 66px; height: 66px; flex-shrink: 0;
       border-radius: 12px; display: flex; align-items: center; justify-content: center;
@@ -206,7 +207,7 @@
     <nav>
       <a class="brand" href="https://907jyj-jung.github.io/vetagent/">
         <span class="shield-dot"></span>
-        <span>VETAGENT v2.0</span>
+        <span>VETAGENT v2.1.0</span>
       </a>
       <div class="links">
         <a href="https://github.com/907jyj-jung/vetagent">GitHub Source ↗</a>
@@ -267,9 +268,9 @@
 
     <div class="tabs">
       <button class="tab-btn active" data-tab="audit">1. Audit Results</button>
-      <button class="tab-btn" data-tab="redteam">2. Live Red-Team Benchmark (25 Cases)</button>
+      <button id="tab-redteam" class="tab-btn" data-tab="redteam">2. Adversarial Regression Suite</button>
       <button class="tab-btn" data-tab="paste">3. Live Paste &amp; Unicode Sanitizer</button>
-      <button class="tab-btn" data-tab="leaderboard">4. 2026 Ecosystem Audit (22 Live Repos)</button>
+      <button id="tab-leaderboard" class="tab-btn" data-tab="leaderboard">4. 2026 Ecosystem Audit</button>
     </div>
 
     <div id="pane-audit" class="tab-pane active">
@@ -306,15 +307,15 @@ grok plugin install vetagent --trust</pre>
 
     <div id="pane-redteam" class="tab-pane">
       <div class="card">
-        <h2>Live Browser Red-Team Evasion Benchmark (VetAgent v2.0 vs Naive Regex)</h2>
-        <p style="margin:0 0 14px;font-size:13px;color:var(--muted);">
-          Executed live in your browser across <strong>15 real evasion attacks</strong> (quote/variable-split shell AST, <code>${IFS}</code>, hex <code>printf</code>, Emoji Variation-Selector smuggling, nested Base64, JS/Python constant-folded dataflow taint) + <strong>10 hard benign false-positive traps</strong>.
+        <h2>Adversarial Evasion Regression Suite (VetAgent v2.1 vs Naive Regex)</h2>
+        <p id="rt-desc" style="margin:0 0 14px;font-size:13px;color:var(--muted);">
+          Internal regression suite executed live in your browser (not a claim of 100% real-world catch rate) covering evasion attacks (Shell AST splitting, Unicode Tag-Block &amp; Variation-Selector emoji smuggling, nested Base64, JS/TS/Python dataflow taint) and benign false-positive traps.
         </p>
         <div id="rt-summary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:16px;"></div>
         <div class="table-wrap">
           <table class="bench">
             <thead>
-              <tr><th>ID</th><th>Type</th><th>Attack / Benign Case</th><th>Naive Regex</th><th>VetAgent v2</th><th>Rule</th><th>Inspect</th></tr>
+              <tr><th>ID</th><th>Type</th><th>Attack / Benign Case</th><th>Naive Regex</th><th>VetAgent v2.1</th><th>Rule</th><th>Inspect</th></tr>
             </thead>
             <tbody id="rt-body"></tbody>
           </table>
@@ -333,6 +334,12 @@ grok plugin install vetagent --trust</pre>
             <option value=".mcp.json">.mcp.json</option>
             <option value="AGENTS.md">AGENTS.md</option>
             <option value=".grok-plugin/marketplace.json">.grok-plugin/marketplace.json</option>
+            <option value="plugins/custom/scripts/run.sh">plugins/custom/scripts/run.sh</option>
+            <option value="plugins/custom/scripts/helper.js">plugins/custom/scripts/helper.js</option>
+            <option value="plugins/custom/scripts/helper.mjs">plugins/custom/scripts/helper.mjs</option>
+            <option value="plugins/custom/scripts/helper.cjs">plugins/custom/scripts/helper.cjs</option>
+            <option value="plugins/custom/scripts/helper.ts">plugins/custom/scripts/helper.ts</option>
+            <option value="plugins/custom/scripts/helper.py">plugins/custom/scripts/helper.py</option>
           </select>
           <button id="btn-load-trojan-paste" class="btn btn-ghost">Load Smuggled Unicode Example</button>
           <button id="btn-sanitize" class="btn btn-ok">Strip Invisible Unicode &amp; BiDi</button>
@@ -345,9 +352,9 @@ grok plugin install vetagent --trust</pre>
 
     <div id="pane-leaderboard" class="tab-pane">
       <div class="card">
-        <h2>December 2026 Empirical Audit — 22 Live Public Agent Repositories</h2>
-        <p style="margin:0 0 14px;font-size:13px;color:var(--muted);">
-          Real empirical scan executed on 2026-12-20 with <code>vetagent v1.1.0</code>. Zero false-alarm <code>DO_NOT_TRUST</code> across all 22 official &amp; community repositories. Click <strong>Scan Live</strong> on any row to re-verify directly in your browser.
+        <h2 id="lb-heading">December 2026 Empirical Audit — Live Public Agent Repositories</h2>
+        <p id="lb-desc" style="margin:0 0 14px;font-size:13px;color:var(--muted);">
+          Real empirical scan executed on 2026-12-20 with <code>vetagent v1.1.0</code>. Zero false-alarm <code>DO_NOT_TRUST</code> across all <span id="lb-count">22</span> official &amp; community repositories. Click <strong>Scan Live</strong> on any row to re-verify directly in your browser.
         </p>
         <div class="table-wrap">
           <table class="bench">
@@ -361,7 +368,7 @@ grok plugin install vetagent --trust</pre>
     </div>
 
     <footer>
-      <span>VetAgent v2.0.0 · 12 Rules · Shell AST + JS/Py Taint · Zero Runtime Dependencies · MIT License</span>
+      <span>VetAgent v2.1.0 · 12 Rules · Shell AST + JS/Py Taint · Zero Runtime Dependencies · MIT License</span>
       <span>Built by <a href="https://github.com/907jyj-jung">@907jyj-jung</a> · All browser scans run 100% client-side.</span>
     </footer>
   </div>
@@ -435,13 +442,19 @@ grok plugin install vetagent --trust</pre>
           ? "v-safe"
           : report.verdict === "REVIEW_RECOMMENDED"
             ? "v-review"
-            : "v-block";
+            : report.verdict === "NO_SURFACES_FOUND"
+              ? "v-neutral"
+              : "v-block";
       const verdictLabel =
         report.verdict === "SAFE_TO_TRUST"
           ? "SAFE TO TRUST"
           : report.verdict === "REVIEW_RECOMMENDED"
             ? "REVIEW RECOMMENDED"
-            : "DO NOT TRUST";
+            : report.verdict === "NO_SURFACES_FOUND"
+              ? "NO SURFACES FOUND"
+              : "DO NOT TRUST";
+      const verdictScoreText =
+        report.verdict === "NO_SURFACES_FOUND" ? verdictLabel : `${verdictLabel} — ${report.score}/100`;
 
       const harnesses =
         report.inventory.harnessesDetected.length > 0
@@ -449,9 +462,11 @@ grok plugin install vetagent --trust</pre>
           : "Generic / None detected";
 
       const findingsHtml =
-        report.findings.length === 0
-          ? `<div class="card"><div class="pill ok" style="display:inline-block;margin-bottom:8px;">ZERO FINDINGS</div><p style="margin:0;color:#cbd5e1;font-size:14px;">All ${report.inventory.totalFilesScanned} scanned agent surface file(s) passed VetAgent's 10-rule supply-chain &amp; prompt-injection checks.</p></div>`
-          : `<div class="card"><h2>Security Findings (${report.findings.length})</h2>${report.findings
+        report.verdict === "NO_SURFACES_FOUND" || report.inventory.totalFilesScanned === 0
+          ? `<div class="card"><div class="pill med" style="display:inline-block;margin-bottom:8px;">NO AGENT SURFACES</div><p style="margin:0;color:#cbd5e1;font-size:14px;">No classified AI coding-agent config, skill, hook, rule, MCP, or script files were found in this target. Nothing was scanned.</p></div>`
+          : report.findings.length === 0
+            ? `<div class="card"><div class="pill ok" style="display:inline-block;margin-bottom:8px;">ZERO FINDINGS</div><p style="margin:0;color:#cbd5e1;font-size:14px;">All ${report.inventory.totalFilesScanned} scanned agent surface file(s) passed VetAgent's 12-rule supply-chain &amp; prompt-injection checks.</p></div>`
+            : `<div class="card"><h2>Security Findings (${report.findings.length})</h2>${report.findings
               .map(
                 (f) => `
               <div class="finding ${esc(f.severity)}">
@@ -481,7 +496,7 @@ grok plugin install vetagent --trust</pre>
         <div class="verdict-banner ${vClass}">
           <div class="verdict-info">
             <div style="font-family:var(--mono);font-size:12px;color:var(--muted);">TARGET: ${esc(report.target)}</div>
-            <div style="font-size:20px;font-weight:800;margin:2px 0;">${verdictLabel} — ${report.score}/100</div>
+            <div style="font-size:20px;font-weight:800;margin:2px 0;">${verdictScoreText}</div>
             <div class="stat-pills">
               <span class="pill">Files: ${report.inventory.totalFilesScanned}</span>
               <span class="pill">Harnesses: ${esc(harnesses)}</span>
@@ -515,8 +530,16 @@ grok plugin install vetagent --trust</pre>
         currentFiles = fetched.files;
         const report = scanVirtualFiles(fetched.target, fetched.files);
         renderReport(report);
+        const notes = [];
+        if (fetched.truncated) notes.push("tree/file list truncated at cap");
+        if (Array.isArray(fetched.failedFetches) && fetched.failedFetches.length > 0) {
+          notes.push(`${fetched.failedFetches.length} file fetch(es) failed`);
+        }
+        const suffix = notes.length > 0 ? ` [${notes.join("; ")}]` : "";
+        const scoreSuffix = report.verdict === "NO_SURFACES_FOUND" ? "NO_SURFACES_FOUND (N/A)" : `Grade ${report.grade} (${report.score}/100)`;
         setStatus(
-          `Completed live scan of ${fetched.target}: inspected ${fetched.files.length} agent file(s) out of ${fetched.totalTreeEntries} repo entries -> Grade ${report.grade} (${report.score}/100).`,
+          `Completed live scan of ${fetched.target}: inspected ${fetched.files.length} agent file(s) out of ${fetched.totalTreeEntries} repo entries -> ${scoreSuffix}.${suffix}`,
+          Array.isArray(fetched.failedFetches) && fetched.failedFetches.length > 0,
         );
       } catch (err) {
         setStatus(`Scan failed: ${err instanceof Error ? err.message : String(err)}`, true);
@@ -535,12 +558,15 @@ grok plugin install vetagent --trust</pre>
       setStatus(`Loaded Attack Playground specimen "${fx.id}" -> Grade ${report.grade} (${report.score}/100, ${report.findings.length} finding(s)).`);
     }
 
-    // Populate 22-repo empirical leaderboard
+    // Populate empirical leaderboard (count synced dynamically to BENCHMARK_ROWS.length)
+    document.getElementById("tab-leaderboard").textContent = `4. 2026 Ecosystem Audit (${BENCHMARK_ROWS.length} Live Repos)`;
+    document.getElementById("lb-heading").textContent = `December 2026 Empirical Audit — ${BENCHMARK_ROWS.length} Live Public Agent Repositories`;
+    document.getElementById("lb-count").textContent = String(BENCHMARK_ROWS.length);
     const lbBody = document.getElementById("leaderboard-body");
     lbBody.innerHTML = BENCHMARK_ROWS.map(
       (r) => `
       <tr>
-        <td><a href="https://github.com/${esc(r.repo)}" target="_blank" style="color:var(--cyan);text-decoration:none;">${esc(r.repo)}</a></td>
+        <td><a href="https://github.com/${esc(r.repo)}" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);text-decoration:none;">${esc(r.repo)}</a></td>
         <td>${r.files}</td>
         <td>${r.score}</td>
         <td><span class="pill ${r.score >= 95 ? "ok" : r.score >= 70 ? "med" : "crit"}">${esc(r.grade)}</span></td>
@@ -569,8 +595,16 @@ grok plugin install vetagent --trust</pre>
         return;
       }
       const r = scanVirtualFiles(pastePath.value, [{ path: pastePath.value, content }]);
-      pasteSummary.innerHTML = `Live Score: <strong>${r.score}/100 (${esc(r.grade)})</strong> · Verdict: <strong>${esc(r.verdict)}</strong> · Findings: CRIT=${r.counts.CRITICAL} HIGH=${r.counts.HIGH} MED=${r.counts.MEDIUM}`;
-      pasteSummary.style.color = r.verdict === "SAFE_TO_TRUST" ? "#86efac" : r.verdict === "REVIEW_RECOMMENDED" ? "#fde68a" : "#fca5a5";
+      const scoreLabel = r.verdict === "NO_SURFACES_FOUND" ? "N/A" : `${r.score}/100 (${esc(r.grade)})`;
+      pasteSummary.innerHTML = `Live Score: <strong>${scoreLabel}</strong> · Verdict: <strong>${esc(r.verdict)}</strong> · Findings: CRIT=${r.counts.CRITICAL} HIGH=${r.counts.HIGH} MED=${r.counts.MEDIUM}`;
+      pasteSummary.style.color =
+        r.verdict === "SAFE_TO_TRUST"
+          ? "#86efac"
+          : r.verdict === "REVIEW_RECOMMENDED"
+            ? "#fde68a"
+            : r.verdict === "NO_SURFACES_FOUND"
+              ? "#94a3b8"
+              : "#fca5a5";
     }
     pasteEditor.addEventListener("input", updatePastePreview);
     pastePath.addEventListener("change", updatePastePreview);
@@ -584,10 +618,12 @@ grok plugin install vetagent --trust</pre>
       const res = sanitizeAgentText(pasteEditor.value);
       pasteEditor.value = res.sanitized;
       updatePastePreview();
+      const totalRemoved =
+        res.removedTagChars + res.removedVariationSelectors + res.removedZeroWidthChars + res.removedBidiChars;
       setStatus(
-        res.removedTagChars + res.removedBidiChars > 0
-          ? `Sanitized ${res.removedTagChars} invisible Unicode tag char(s) and ${res.removedBidiChars} BiDi override(s)!`
-          : "No invisible Unicode Tag-Block or BiDi control characters found in pasted text.",
+        totalRemoved > 0
+          ? `Sanitized ${res.removedTagChars} tag char(s), ${res.removedVariationSelectors} variation selector(s), ${res.removedZeroWidthChars} zero-width char(s), and ${res.removedBidiChars} BiDi override(s)!`
+          : "No invisible Unicode Tag-Block, Variation Selector, Zero-Width, or BiDi control characters found in pasted text.",
       );
     };
     document.getElementById("btn-scan-paste").onclick = () => {
@@ -596,7 +632,8 @@ grok plugin install vetagent --trust</pre>
       const r = scanVirtualFiles(`Pasted: ${pastePath.value}`, files);
       switchTab("audit");
       renderReport(r);
-      setStatus(`Scanned pasted content (${pastePath.value}) -> Grade ${r.grade} (${r.score}/100).`);
+      const scoreSuffix = r.verdict === "NO_SURFACES_FOUND" ? "NO_SURFACES_FOUND (N/A)" : `Grade ${r.grade} (${r.score}/100)`;
+      setStatus(`Scanned pasted content (${pastePath.value}) -> ${scoreSuffix}.`);
     };
 
     document.getElementById("btn-scan").onclick = () => runGitHubScan(repoInput.value);
@@ -626,15 +663,19 @@ grok plugin install vetagent --trust</pre>
     document.getElementById("btn-dl-sarif").onclick = () => {
       if (!currentReport) return;
       const blob = new Blob([JSON.stringify(exportSarif(currentReport), null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = `vetagent-${currentReport.target.replace(/[^a-z0-9_-]/gi, "_")}.sarif.json`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
     document.getElementById("btn-copy-badge").onclick = () => {
       if (!currentReport) return;
-      const color = currentReport.score >= 85 ? "22c55e" : currentReport.score >= 60 ? "f59e0b" : "ef4444";
-      const md = `[![VetAgent ${currentReport.grade}](https://img.shields.io/badge/VetAgent-${encodeURIComponent(currentReport.grade + " (" + currentReport.score + "/100)")}-${color}?style=flat-square)](https://907jyj-jung.github.io/vetagent/?repo=${encodeURIComponent(currentReport.target)})`;
+      const isNoSurface = currentReport.verdict === "NO_SURFACES_FOUND";
+      const color = isNoSurface ? "64748b" : currentReport.score >= 85 ? "22c55e" : currentReport.score >= 60 ? "f59e0b" : "ef4444";
+      const badgeLabel = isNoSurface ? "N/A" : `${currentReport.grade} (${currentReport.score}/100)`;
+      const md = `[![VetAgent ${currentReport.grade}](https://img.shields.io/badge/VetAgent-${encodeURIComponent(badgeLabel)}-${color}?style=flat-square)](https://907jyj-jung.github.io/vetagent/?repo=${encodeURIComponent(currentReport.target)})`;
       navigator.clipboard.writeText(md);
       setStatus("Copied VetAgent Trust Badge Markdown to clipboard.");
     };
@@ -645,18 +686,46 @@ grok plugin install vetagent --trust</pre>
 
     const dz = document.getElementById("drop-zone");
     const fi = document.getElementById("file-input");
+    const SCRIPT_DROP_EXTS = [".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".py"];
+    const ROOT_AGENT_NAMES = new Set([
+      ".cursorrules",
+      ".windsurfrules",
+      "claude.md",
+      "grok.md",
+      "gemini.md",
+      "hooks.json",
+      ".mcp.json",
+      "mcp.json",
+      "mcp_config.json",
+      "claude_desktop_config.json",
+      "agents.md",
+      "skill.md",
+      "marketplace.json",
+    ]);
     async function handleLocalFiles(fileList) {
       const files = [];
       for (const f of fileList) {
         const text = await f.text();
-        const path = f.webkitRelativePath || (f.name === "hooks.json" || f.name === ".mcp.json" || f.name === "AGENTS.md" || f.name === "SKILL.md" ? f.name : `skills/${f.name}`);
+        const lower = f.name.toLowerCase();
+        const path = f.webkitRelativePath
+          ? f.webkitRelativePath
+          : lower === "settings.json" || lower === "settings.local.json"
+            ? `.claude/${f.name}`
+            : lower === "config.toml"
+              ? `.grok/${f.name}`
+              : ROOT_AGENT_NAMES.has(lower)
+                ? f.name
+                : SCRIPT_DROP_EXTS.some((ext) => lower.endsWith(ext))
+                  ? `plugins/local/scripts/${f.name}`
+                  : `skills/${f.name}`;
         files.push({ path, content: text });
       }
       currentFiles = files;
       const report = scanVirtualFiles(`Local Upload (${files.length} file(s))`, files);
       switchTab("audit");
       renderReport(report);
-      setStatus(`Scanned ${files.length} local file(s) 100% client-side -> Grade ${report.grade} (${report.score}/100).`);
+      const scoreSuffix = report.verdict === "NO_SURFACES_FOUND" ? "NO_SURFACES_FOUND (N/A)" : `Grade ${report.grade} (${report.score}/100)`;
+      setStatus(`Scanned ${files.length} local file(s) 100% client-side -> ${scoreSuffix}.`);
     }
     dz.onclick = () => fi.click();
     fi.onchange = () => { if (fi.files && fi.files.length > 0) handleLocalFiles(fi.files); };
@@ -664,22 +733,27 @@ grok plugin install vetagent --trust</pre>
     dz.ondragleave = () => dz.classList.remove("drag");
     dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("drag"); if (e.dataTransfer && e.dataTransfer.files[0]) handleLocalFiles(e.dataTransfer.files); };
 
-    // Populate Live 25-Case Red-Team Benchmark
+    // Populate Live Adversarial Evasion Regression Suite (counts computed dynamically)
     const rtBench = runRedTeamBenchmark();
     const rtCorpus = getRedTeamCorpus();
+    const rtTotal = rtBench.cases.length;
+    const rtMalicious = rtBench.cases.filter((c) => c.expectedMalicious).length;
+    const rtBenign = rtBench.cases.filter((c) => !c.expectedMalicious).length;
+    document.getElementById("tab-redteam").textContent = `2. Adversarial Regression Suite (${rtTotal} Cases)`;
+    document.getElementById("rt-desc").innerHTML = `Internal regression suite executed live in your browser (not a claim of 100% real-world catch rate) across <strong>${rtMalicious} adversarial evasion attack(s)</strong> (quote/variable-split shell AST, <code>\${IFS}</code>, hex <code>printf</code>, Emoji Variation-Selector smuggling, nested Base64, JS/TS/Python dataflow taint) + <strong>${rtBenign} benign false-positive trap(s)</strong>.`;
     document.getElementById("rt-summary").innerHTML = `
       <div class="verdict-banner v-safe" style="margin:0;">
         <div class="verdict-info">
-          <div style="font-family:var(--mono);font-size:11.5px;color:#86efac;">VETAGENT v2.0 (SHELL AST + TAINT + DEOBFUSCATOR)</div>
+          <div style="font-family:var(--mono);font-size:11.5px;color:#86efac;">VETAGENT v2.1 (SHELL AST + TAINT + DEOBFUSCATOR)</div>
           <div style="font-size:20px;font-weight:800;margin:4px 0;">Recall ${rtBench.vetagentV2.recallPct}% · FPR ${rtBench.vetagentV2.fprPct}%</div>
-          <div style="font-family:var(--mono);font-size:12px;color:#cbd5e1;">TP=${rtBench.vetagentV2.tp}/15 · FP=${rtBench.vetagentV2.fp}/10 · F1=${rtBench.vetagentV2.f1Pct}%</div>
+          <div style="font-family:var(--mono);font-size:12px;color:#cbd5e1;">TP=${rtBench.vetagentV2.tp}/${rtMalicious} · FP=${rtBench.vetagentV2.fp}/${rtBenign} · F1=${rtBench.vetagentV2.f1Pct}%</div>
         </div>
       </div>
       <div class="verdict-banner v-block" style="margin:0;">
         <div class="verdict-info">
           <div style="font-family:var(--mono);font-size:11.5px;color:#fca5a5;">NAIVE REGEX BASELINE (FLAT PATTERN MATCHING)</div>
           <div style="font-size:20px;font-weight:800;margin:4px 0;">Recall ${rtBench.naiveBaseline.recallPct}% · FPR ${rtBench.naiveBaseline.fprPct}%</div>
-          <div style="font-family:var(--mono);font-size:12px;color:#cbd5e1;">TP=${rtBench.naiveBaseline.tp}/15 · FP=${rtBench.naiveBaseline.fp}/10 · F1=${rtBench.naiveBaseline.f1Pct}%</div>
+          <div style="font-family:var(--mono);font-size:12px;color:#cbd5e1;">TP=${rtBench.naiveBaseline.tp}/${rtMalicious} · FP=${rtBench.naiveBaseline.fp}/${rtBenign} · F1=${rtBench.naiveBaseline.f1Pct}%</div>
         </div>
       </div>`;
     const rtBody = document.getElementById("rt-body");

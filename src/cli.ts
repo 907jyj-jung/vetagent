@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { getAttackFixtures } from "./fixtures.js";
 import { collectLocalAgentFiles } from "./fs-scanner.js";
 import { fetchGitHubAgentFiles, parseGitHubTarget } from "./github-fetcher.js";
@@ -9,31 +10,122 @@ import { startVetagentMcp } from "./mcp-server.js";
 import { runRedTeamBenchmark } from "./redteam-bench.js";
 import { exportSarif } from "./sarif.js";
 import { sanitizeAgentText, scanVirtualFiles } from "./scanner.js";
-import type { AuditReport, LlmProvider, VirtualFile } from "./types.js";
+import type { AuditReport, IgnoreConfig, LlmProvider, VirtualFile } from "./types.js";
+import { VETAGENT_VERSION } from "./version.js";
 
 const HELP = `
-vetagent v2.0.0 — Supply-Chain Security Engine for AI Coding Agents
+vetagent v${VETAGENT_VERSION} — Supply-Chain Security Engine for AI Coding Agents
 Shell AST Symbolic Evaluator · JS/TS/Python Dataflow Taint Analyzer · Multi-Encoding & Emoji-Smuggling Decoder · Grok Build Plugin
 
 USAGE
   vetagent scan <owner/repo | https://github.com/owner/repo | ./local-path>
            [--format text|json|sarif]
+           [--config <path>]
            [--token <github-token>]
            [--llm grok|claude|openai|gemini] [--model <id>]
            [--fail-on critical|high|medium]
-  vetagent redteam [--format text|json]    Run 25-case adversarial evasion benchmark (VetAgent v2 vs Naive Regex)
-  vetagent sanitize <file> [--write]       Strip invisible Unicode Tag-Block, Variation Selectors & BiDi overrides
+  vetagent redteam [--format text|json]    Run 45-case adversarial evasion benchmark (VetAgent vs Naive Regex)
+  vetagent sanitize <file> [--write]       Strip invisible Unicode Tag-Block, Variation Selectors, BiDi & Zero-Width chars
   vetagent batch <owner/repo1> <owner/repo2> ... [--token <github-token>] [--format md|json]
   vetagent playground                      Run built-in attack specimens
   vetagent hook session-start              Run Grok Build / Claude Code SessionStart workspace guard hook
   vetagent hook pre-tool                   Run PreToolUse stdin command guard hook
   vetagent mcp                             Start stdio MCP server (3 tools)
+  vetagent --version | -v                  Print engine version
 `;
 
-function getFlag(args: string[], name: string): string | undefined {
-  const idx = args.indexOf(name);
-  if (idx === -1) return undefined;
-  return args[idx + 1];
+class UsageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UsageError";
+  }
+}
+
+interface ParsedArgs {
+  positionals: string[];
+  values: Map<string, string>;
+  booleans: Set<string>;
+}
+
+function parseCommandArgs(
+  rawArgs: string[],
+  valueFlags: Set<string>,
+  boolFlags: Set<string>,
+): ParsedArgs {
+  const positionals: string[] = [];
+  const values = new Map<string, string>();
+  const booleans = new Set<string>();
+
+  for (let i = 0; i < rawArgs.length; i++) {
+    const arg = rawArgs[i]!;
+    if (arg === "--") {
+      positionals.push(...rawArgs.slice(i + 1));
+      break;
+    }
+    if (arg.startsWith("-")) {
+      const eqIdx = arg.indexOf("=");
+      if (eqIdx !== -1) {
+        const flagName = arg.slice(0, eqIdx);
+        const flagVal = arg.slice(eqIdx + 1);
+        if (!valueFlags.has(flagName)) {
+          throw new UsageError(`Unknown option: ${flagName}`);
+        }
+        values.set(flagName, flagVal);
+      } else if (boolFlags.has(arg)) {
+        booleans.add(arg);
+      } else if (valueFlags.has(arg)) {
+        if (i + 1 >= rawArgs.length) {
+          throw new UsageError(`Missing value for option: ${arg}`);
+        }
+        values.set(arg, rawArgs[++i]!);
+      } else {
+        throw new UsageError(`Unknown option: ${arg}`);
+      }
+    } else {
+      positionals.push(arg);
+    }
+  }
+
+  return { positionals, values, booleans };
+}
+
+function loadIgnoreConfigFile(rcPath: string): IgnoreConfig | undefined {
+  if (!existsSync(rcPath)) return undefined;
+  try {
+    const parsed = JSON.parse(readFileSync(rcPath, "utf8")) as {
+      ignoreRules?: unknown;
+      ignorePaths?: unknown;
+    };
+    const ignoreRules = Array.isArray(parsed.ignoreRules)
+      ? parsed.ignoreRules.filter((x): x is string => typeof x === "string")
+      : undefined;
+    const ignorePaths = Array.isArray(parsed.ignorePaths)
+      ? parsed.ignorePaths.filter((x): x is string => typeof x === "string")
+      : undefined;
+    return { ignoreRules, ignorePaths, source: rcPath };
+  } catch {
+    return undefined;
+  }
+}
+
+function loadLocalIgnoreConfig(targetPath: string): IgnoreConfig | undefined {
+  if (!existsSync(targetPath)) return undefined;
+  const abs = resolve(targetPath);
+  try {
+    const st = statSync(abs);
+    const dir = st.isDirectory() ? abs : dirname(abs);
+    return loadIgnoreConfigFile(join(dir, ".vetagentrc.json"));
+  } catch {
+    return undefined;
+  }
+}
+
+async function readStdinAsync(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 function resolveLlmKey(provider: LlmProvider): string {
@@ -57,9 +149,16 @@ function formatTextReport(r: AuditReport): string {
   lines.push(
     `  Findings:  CRITICAL=${r.counts.CRITICAL}  HIGH=${r.counts.HIGH}  MEDIUM=${r.counts.MEDIUM}  LOW=${r.counts.LOW}`,
   );
+  if (r.suppressedCount && r.suppressedCount > 0) {
+    lines.push(
+      `  [WARN]     ${r.suppressedCount} finding(s)/path(s) suppressed by ${r.suppressionSource ?? "ignore config"}.`,
+    );
+  }
   lines.push("  " + "─".repeat(74));
 
-  if (r.findings.length === 0) {
+  if (r.verdict === "NO_SURFACES_FOUND") {
+    lines.push("  [INFO] No AI coding agent surfaces (skills, hooks, plugins, rules, MCP configs) found.");
+  } else if (r.findings.length === 0) {
     lines.push("  [PASS] No supply-chain, prompt-injection, or exfiltration risks detected.");
   } else {
     for (const f of r.findings) {
@@ -92,36 +191,48 @@ function shouldFail(r: AuditReport, failOn?: string): boolean {
   if (f === "critical") return r.counts.CRITICAL > 0;
   if (f === "high") return r.counts.CRITICAL > 0 || r.counts.HIGH > 0;
   if (f === "medium") return r.counts.CRITICAL > 0 || r.counts.HIGH > 0 || r.counts.MEDIUM > 0;
-  return false;
+  throw new UsageError(`Invalid --fail-on value: "${failOn}". Expected critical, high, or medium.`);
 }
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const cmd = args[0] ?? "--help";
+  const rest = args.slice(1);
 
   if (cmd === "-h" || cmd === "--help") {
     console.log(HELP.trim());
     return;
   }
 
+  if (cmd === "-v" || cmd === "--version") {
+    console.log(`vetagent ${VETAGENT_VERSION}`);
+    return;
+  }
+
   if (cmd === "mcp") {
+    parseCommandArgs(rest, new Set(), new Set());
     startVetagentMcp();
     return;
   }
 
   if (cmd === "redteam") {
+    const parsed = parseCommandArgs(rest, new Set(["--format"]), new Set());
+    const format = (parsed.values.get("--format") ?? "text").toLowerCase();
+    if (format !== "text" && format !== "json") {
+      throw new UsageError(`Invalid --format value: "${format}". Expected text or json.`);
+    }
     const bench = runRedTeamBenchmark();
-    if ((getFlag(args, "--format") ?? "text").toLowerCase() === "json") {
+    if (format === "json") {
       console.log(JSON.stringify(bench, null, 2));
       return;
     }
-    console.log("\n  VETAGENT v2.0.0 — 25-Case Adversarial Evasion Red-Team Benchmark");
+    console.log(`\n  VETAGENT v${VETAGENT_VERSION} — ${bench.totalCases}-Case Adversarial Evasion Red-Team Benchmark`);
     console.log("  " + "─".repeat(78));
     console.log(
-      `  Naive Regex Baseline : Recall=${bench.naiveBaseline.recallPct}%  FPR=${bench.naiveBaseline.fprPct}%  Precision=${bench.naiveBaseline.precisionPct}%  F1=${bench.naiveBaseline.f1Pct}%`,
+      `  Naive Regex Baseline  : Recall=${bench.naiveBaseline.recallPct}%  FPR=${bench.naiveBaseline.fprPct}%  Precision=${bench.naiveBaseline.precisionPct}%  F1=${bench.naiveBaseline.f1Pct}%`,
     );
     console.log(
-      `  VetAgent v2.0 Engine : Recall=${bench.vetagentV2.recallPct}%  FPR=${bench.vetagentV2.fprPct}%  Precision=${bench.vetagentV2.precisionPct}%  F1=${bench.vetagentV2.f1Pct}%`,
+      `  VetAgent v${VETAGENT_VERSION} Engine : Recall=${bench.vetagentV2.recallPct}%  FPR=${bench.vetagentV2.fprPct}%  Precision=${bench.vetagentV2.precisionPct}%  F1=${bench.vetagentV2.f1Pct}%`,
     );
     console.log("  " + "─".repeat(78));
     for (const c of bench.cases) {
@@ -135,6 +246,7 @@ async function main(): Promise<void> {
   }
 
   if (cmd === "playground") {
+    parseCommandArgs(rest, new Set(), new Set());
     for (const fx of getAttackFixtures()) {
       const report = scanVirtualFiles(fx.name, fx.files);
       console.log(formatTextReport(report));
@@ -143,15 +255,20 @@ async function main(): Promise<void> {
   }
 
   if (cmd === "sanitize") {
-    const filePath = args[1];
+    const parsed = parseCommandArgs(rest, new Set(), new Set(["--write"]));
+    const filePath = parsed.positionals[0];
     if (!filePath || !existsSync(filePath)) {
-      console.error("Usage: vetagent sanitize <file> [--write]");
-      process.exit(2);
+      throw new UsageError("Usage: vetagent sanitize <file> [--write]");
     }
     const raw = readFileSync(filePath, "utf8");
     const res = sanitizeAgentText(raw);
-    const totalRemoved = res.removedTagChars + res.removedBidiChars;
-    if (args.includes("--write") && totalRemoved > 0) {
+    const totalRemoved =
+      res.removedTagChars +
+      res.removedBidiChars +
+      res.removedVariationSelectors +
+      res.removedZeroWidthChars;
+    const write = parsed.booleans.has("--write");
+    if (write && totalRemoved > 0) {
       writeFileSync(filePath, res.sanitized, "utf8");
     }
     console.log(
@@ -159,9 +276,11 @@ async function main(): Promise<void> {
         {
           file: filePath,
           removedTagChars: res.removedTagChars,
+          removedVariationSelectors: res.removedVariationSelectors,
           removedBidiChars: res.removedBidiChars,
+          removedZeroWidthChars: res.removedZeroWidthChars,
           decodedTagPayload: res.decodedTagPayload || undefined,
-          written: args.includes("--write") && totalRemoved > 0,
+          written: write && totalRemoved > 0,
         },
         null,
         2,
@@ -171,38 +290,46 @@ async function main(): Promise<void> {
   }
 
   if (cmd === "hook") {
-    const mode = args[1] ?? "session-start";
+    const parsed = parseCommandArgs(rest, new Set(), new Set());
+    const mode = parsed.positionals[0] ?? "session-start";
     if (mode === "session-start") {
       const out = runSessionStartHook(process.cwd());
       if (out.message) console.log(out.message);
       process.exit(out.exitCode);
     }
     if (mode === "pre-tool") {
-      const stdin = readFileSync(0, "utf8");
+      const stdin = await readStdinAsync();
       const out = evaluatePreToolPayload(stdin);
+      if (out.stderrMessage) process.stderr.write(`${out.stderrMessage}\n`);
       if (out.message) console.log(out.message);
       process.exit(out.exitCode);
     }
-    console.error(`Unknown hook mode: ${mode}`);
-    process.exit(2);
+    throw new UsageError(`Unknown hook mode: ${mode}`);
   }
 
   if (cmd === "batch") {
-    const token = getFlag(args, "--token") || process.env.GITHUB_TOKEN;
-    const format = (getFlag(args, "--format") ?? "md").toLowerCase();
-    const targets: string[] = [];
-    for (let i = 1; i < args.length; i++) {
-      const a = args[i]!;
-      if (a.startsWith("--")) {
-        i += 1;
-        continue;
-      }
-      targets.push(a);
+    const parsed = parseCommandArgs(rest, new Set(["--token", "--format"]), new Set());
+    const token = parsed.values.get("--token") || process.env.GITHUB_TOKEN;
+    const format = (parsed.values.get("--format") ?? "md").toLowerCase();
+    if (format !== "md" && format !== "json") {
+      throw new UsageError(`Invalid --format value: "${format}". Expected md or json.`);
+    }
+    const targets = parsed.positionals;
+    if (targets.length === 0) {
+      throw new UsageError("Usage: vetagent batch <owner/repo1> <owner/repo2> ... [--token <token>] [--format md|json]");
     }
     const results: Array<{ repo: string; report?: AuditReport; error?: string }> = [];
     for (const t of targets) {
       try {
         const fetched = await fetchGitHubAgentFiles(t, { token, maxFiles: 35 });
+        if (fetched.truncated) {
+          process.stderr.write(`[WARN] GitHub tree/file list for ${fetched.target} was truncated at cap.\n`);
+        }
+        if (fetched.failedFetches.length > 0) {
+          process.stderr.write(
+            `[WARN] Failed to fetch ${fetched.failedFetches.length} file(s) from ${fetched.target}: ${fetched.failedFetches.slice(0, 5).join(", ")}\n`,
+          );
+        }
         const report = scanVirtualFiles(fetched.target, fetched.files);
         results.push({ repo: fetched.target, report });
       } catch (err) {
@@ -230,30 +357,73 @@ async function main(): Promise<void> {
   }
 
   if (cmd === "scan") {
-    const target = args[1] ?? ".";
-    const format = (getFlag(args, "--format") ?? "text").toLowerCase();
-    const token = getFlag(args, "--token") || process.env.GITHUB_TOKEN;
-    const llm = getFlag(args, "--llm") as LlmProvider | undefined;
-    const model = getFlag(args, "--model");
-    const failOn = getFlag(args, "--fail-on");
+    const parsed = parseCommandArgs(
+      rest,
+      new Set(["--format", "--config", "--token", "--llm", "--model", "--fail-on"]),
+      new Set(),
+    );
+    const target = parsed.positionals[0] ?? ".";
+    const format = (parsed.values.get("--format") ?? "text").toLowerCase();
+    if (format !== "text" && format !== "json" && format !== "sarif") {
+      throw new UsageError(`Invalid --format value: "${format}". Expected text, json, or sarif.`);
+    }
+    const configPath = parsed.values.get("--config");
+    const token = parsed.values.get("--token") || process.env.GITHUB_TOKEN;
+    const llmRaw = parsed.values.get("--llm")?.toLowerCase();
+    let llm: LlmProvider | undefined;
+    if (llmRaw) {
+      if (llmRaw !== "grok" && llmRaw !== "claude" && llmRaw !== "openai" && llmRaw !== "gemini") {
+        throw new UsageError(`Invalid --llm provider: "${llmRaw}". Expected grok, claude, openai, or gemini.`);
+      }
+      llm = llmRaw;
+    }
+    const model = parsed.values.get("--model");
+    const failOn = parsed.values.get("--fail-on");
 
     let files: VirtualFile[];
     let label = target;
+    let ignoreConfig: IgnoreConfig | undefined;
+
+    if (configPath) {
+      ignoreConfig = loadIgnoreConfigFile(resolve(configPath));
+      if (!ignoreConfig) {
+        throw new UsageError(`Config file not found or invalid JSON: "${configPath}".`);
+      }
+    }
 
     if (!existsSync(target) && parseGitHubTarget(target)) {
       const fetched = await fetchGitHubAgentFiles(target, { token });
+      if (fetched.truncated) {
+        process.stderr.write(`[WARN] GitHub tree/file list for ${fetched.target} was truncated at cap.\n`);
+      }
+      if (fetched.failedFetches.length > 0) {
+        process.stderr.write(
+          `[WARN] Failed to fetch ${fetched.failedFetches.length} file(s) from ${fetched.target}: ${fetched.failedFetches.slice(0, 5).join(", ")}\n`,
+        );
+      }
       files = fetched.files;
       label = fetched.target;
+      // Never apply CWD .vetagentrc.json to remote GitHub scans (only explicit --config)
     } else {
       files = collectLocalAgentFiles(target);
+      if (!ignoreConfig) {
+        ignoreConfig = loadLocalIgnoreConfig(target);
+      }
     }
 
-    const report = scanVirtualFiles(label, files);
+    const report = scanVirtualFiles(label, files, ignoreConfig);
+    if (report.suppressedCount && report.suppressedCount > 0) {
+      process.stderr.write(
+        `[WARN] ${report.suppressedCount} finding(s)/path(s) suppressed by ${report.suppressionSource ?? "ignore config"}.\n`,
+      );
+    }
 
     if (llm) {
       const apiKey = resolveLlmKey(llm);
       if (!apiKey) {
-        throw new Error(`Missing API key for --llm ${llm} (set XAI_API_KEY / ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY).`);
+        throw new Error(
+          `Missing API key for --llm ${llm} (set XAI_API_KEY / ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY).`,
+        );
       }
       report.llmAudit = await runLlmSemanticAudit({
         provider: llm,
@@ -278,11 +448,14 @@ async function main(): Promise<void> {
     return;
   }
 
-  console.error(`Unknown command: ${cmd}. Run \`vetagent --help\`.`);
-  process.exit(2);
+  throw new UsageError(`Unknown command: ${cmd}. Run \`vetagent --help\`.`);
 }
 
 main().catch((err) => {
+  if (err instanceof UsageError) {
+    console.error(`vetagent usage error: ${err.message}`);
+    process.exit(2);
+  }
   console.error(`vetagent error: ${err instanceof Error ? err.message : String(err)}`);
-  process.exit(1);
+  process.exit(3);
 });

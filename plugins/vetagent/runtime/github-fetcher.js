@@ -1,7 +1,8 @@
 import { isAgentSurfacePath } from "./rules.js";
 export function parseGitHubTarget(input) {
     const trimmed = input.trim().replace(/\/+$/, "").replace(/\.git$/, "");
-    const urlMatch = /^https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:\/tree\/([^/?#]+))?/i.exec(trimmed);
+    // Support branch names containing `/` (e.g. https://github.com/org/repo/tree/feature/foo)
+    const urlMatch = /^https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:\/tree\/([^?#]+))?/i.exec(trimmed);
     if (urlMatch) {
         return { owner: urlMatch[1], repo: urlMatch[2], ref: urlMatch[3] };
     }
@@ -11,9 +12,17 @@ export function parseGitHubTarget(input) {
     }
     return null;
 }
+function encodePathSegments(path) {
+    return path
+        .split("/")
+        .map((seg) => encodeURIComponent(seg))
+        .join("/");
+}
 /**
  * Fetches all AI-agent surface files (SKILL.md, AGENTS.md, hooks, plugins, MCP configs)
- * from any public GitHub repository using minimal Git Trees API requests + raw.githubusercontent.com.
+ * from any public or private GitHub repository.
+ * Uses GitHub Contents API (`application/vnd.github.raw+json`) when a token is provided
+ * (enabling private repos), or `raw.githubusercontent.com` for unauthenticated public repos.
  * Works identically in Node.js and in browsers (CORS-enabled).
  */
 export async function fetchGitHubAgentFiles(repoInput, options) {
@@ -30,13 +39,12 @@ export async function fetchGitHubAgentFiles(repoInput, options) {
     }
     let ref = parsed.ref;
     let treeData = null;
-    // Try direct HEAD tree first (saves an API call!)
+    // Try direct HEAD or ref tree first (preserving `/` inside branch names)
     const tryRef = ref ?? "HEAD";
-    const treeRes = await fetch(`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${encodeURIComponent(tryRef)}?recursive=1`, { headers, signal: AbortSignal.timeout(20_000) });
+    const treeRes = await fetch(`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${encodePathSegments(tryRef)}?recursive=1`, { headers, signal: AbortSignal.timeout(20_000) });
     if (treeRes.ok) {
         treeData = (await treeRes.json());
         if (!ref) {
-            // Determine branch name for raw URLs (commit SHA works cleanly on raw.githubusercontent.com!)
             ref = treeData.sha ?? "main";
         }
     }
@@ -57,41 +65,58 @@ export async function fetchGitHubAgentFiles(repoInput, options) {
         }
         const meta = (await metaRes.json());
         ref = meta.default_branch ?? "main";
-        const retryRes = await fetch(`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`, { headers, signal: AbortSignal.timeout(20_000) });
+        const retryRes = await fetch(`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${encodePathSegments(ref)}?recursive=1`, { headers, signal: AbortSignal.timeout(20_000) });
         if (!retryRes.ok) {
             throw new Error(`Failed to fetch repository file tree (${retryRes.status}).`);
         }
         treeData = (await retryRes.json());
     }
     const entries = treeData.tree ?? [];
-    const matched = entries
+    const allMatched = entries
         .filter((e) => e.type === "blob" && (e.size ?? 0) <= 250_000 && isAgentSurfacePath(e.path))
-        .map((e) => e.path)
-        .slice(0, maxFiles);
-    // Fetch matched files concurrently via raw.githubusercontent.com (no REST rate limit)
+        .map((e) => e.path);
+    const truncated = Boolean(treeData.truncated) || allMatched.length > maxFiles;
+    const matched = allMatched.slice(0, maxFiles);
     const files = [];
+    const failedFetches = [];
     const concurrency = 8;
     for (let i = 0; i < matched.length; i += concurrency) {
         const batch = matched.slice(i, i + concurrency);
         const results = await Promise.all(batch.map(async (path) => {
-            const rawUrl = `https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/${encodeURIComponent(ref)}/${path
-                .split("/")
-                .map(encodeURIComponent)
-                .join("/")}`;
+            const encodedPath = encodePathSegments(path);
             try {
-                const r = await fetch(rawUrl, { signal: AbortSignal.timeout(12_000) });
+                let r;
+                if (options?.token) {
+                    // Use authenticated GitHub Contents API so private repositories work cleanly
+                    const apiUrl = `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/contents/${encodedPath}?ref=${encodeURIComponent(ref)}`;
+                    r = await fetch(apiUrl, {
+                        headers: {
+                            Accept: "application/vnd.github.raw+json",
+                            Authorization: `Bearer ${options.token}`,
+                        },
+                        signal: AbortSignal.timeout(12_000),
+                    });
+                }
+                else {
+                    const rawUrl = `https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/${encodePathSegments(ref)}/${encodedPath}`;
+                    r = await fetch(rawUrl, { signal: AbortSignal.timeout(12_000) });
+                }
                 if (!r.ok)
-                    return null;
+                    return { path, content: null };
                 const content = await r.text();
                 return { path, content };
             }
             catch {
-                return null;
+                return { path, content: null };
             }
         }));
         for (const item of results) {
-            if (item)
-                files.push(item);
+            if (item.content !== null) {
+                files.push({ path: item.path, content: item.content });
+            }
+            else {
+                failedFetches.push(item.path);
+            }
         }
     }
     return {
@@ -100,5 +125,7 @@ export async function fetchGitHubAgentFiles(repoInput, options) {
         totalTreeEntries: entries.length,
         matchedPaths: matched,
         files,
+        truncated,
+        failedFetches,
     };
 }

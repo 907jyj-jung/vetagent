@@ -6,25 +6,41 @@ export function isMostlyPrintableText(text) {
     if (text.length < 4)
         return false;
     let printable = 0;
-    for (let i = 0; i < text.length; i++) {
-        const c = text.charCodeAt(i);
-        if (c === 9 || c === 10 || c === 13 || (c >= 32 && c <= 126))
+    let total = 0;
+    for (const ch of text) {
+        total += 1;
+        const cp = ch.codePointAt(0) ?? 0;
+        const isAllowedWhitespace = cp === 9 || cp === 10 || cp === 13;
+        const isPrintableAscii = cp >= 32 && cp <= 126;
+        const isPrintableUnicode = cp >= 0xa0 &&
+            cp !== 0xfffd &&
+            !(cp >= 0xd800 && cp <= 0xdfff) &&
+            !(cp >= 0xe0000 && cp <= 0xe01ef);
+        if (isAllowedWhitespace || isPrintableAscii || isPrintableUnicode) {
             printable += 1;
+        }
     }
-    return printable / text.length >= 0.85;
+    return total >= 4 && printable / total >= 0.85;
 }
-export function safeBase64DecodeText(b64) {
+export function safeBase64DecodeText(b64, minLen = 20) {
     try {
-        const clean = b64.replace(/\s+/g, "");
-        if (clean.length < 20 || clean.length % 4 !== 0)
+        const stripped = b64.replace(/\s+/g, "");
+        if (stripped.length < minLen)
             return null;
+        if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(stripped))
+            return null;
+        const normalized = stripped.replace(/-/g, "+").replace(/_/g, "/");
+        const rem = normalized.length % 4;
+        if (rem === 1)
+            return null;
+        const padded = rem === 0 ? normalized : normalized + "=".repeat(4 - rem);
         if (typeof atob !== "function")
             return null;
-        const bin = atob(clean);
+        const bin = atob(padded);
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++)
             bytes[i] = bin.charCodeAt(i);
-        const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
         return isMostlyPrintableText(text) ? text : null;
     }
     catch {
@@ -58,6 +74,28 @@ export function encodeVariationSelectorPayload(carrier, secretText) {
     }
     return out;
 }
+function isVariationSelector(cp) {
+    return (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0100 && cp <= 0xe01ef);
+}
+function isZeroWidthChar(cp) {
+    return cp === 0x200b || cp === 0x200c || cp === 0x200d || cp === 0x2060;
+}
+function isAsciiAlpha(cp) {
+    return (cp >= 0x41 && cp <= 0x5a) || (cp >= 0x61 && cp <= 0x7a);
+}
+function isWhitespaceOrBoundary(cp) {
+    return cp === -1 || cp === 0x20 || cp === 0x09 || cp === 0x0a || cp === 0x0d;
+}
+function isEmojiJoinPart(cp) {
+    return (cp >= 0x2300 ||
+        (cp >= 0xfe00 && cp <= 0xfe0f) ||
+        cp === 0x20e3 ||
+        cp === 0x2640 ||
+        cp === 0x2642 ||
+        cp === 0x2695 ||
+        cp === 0x2696 ||
+        cp === 0x2708);
+}
 /**
  * Extracts Unicode Tag Block (U+E0000-E007F), Variation Selector Emoji Smuggling
  * (U+FE00-FE0F / U+E0100-E01EF), BiDi overrides, and Zero-Width steganography.
@@ -68,20 +106,30 @@ export function detectUnicodeSmuggling(text) {
     let tagDecoded = "";
     let tagCount = 0;
     let tagFirst = -1;
-    // 2. Variation Selector Emoji Smuggling (U+FE00..FE0F, U+E0100..E01EF)
+    // 2. Variation Selector Emoji Smuggling (runs >= 2 or containing U+E0100..E01EF)
     const vsBytes = [];
     let vsFirst = -1;
     // 3. BiDi overrides
     let bidiCount = 0;
     let bidiFirst = -1;
-    let bidiCodes = [];
-    // 4. Zero-width characters
+    const bidiCodes = [];
+    // 4. Zero-width characters (dense >= 8 OR sparse smuggling inside/adjacent to ASCII words)
     let zwCount = 0;
     let zwFirst = -1;
     let zwBits = "";
-    let utf16Index = 0;
-    for (const ch of text) {
+    let zwAsciiSmuggleCount = 0;
+    let zwAsciiSmuggleFirst = -1;
+    const chars = [...text];
+    const utf16Offsets = [];
+    let accOffset = 0;
+    for (const ch of chars) {
+        utf16Offsets.push(accOffset);
+        accOffset += ch.length;
+    }
+    for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
         const cp = ch.codePointAt(0) ?? 0;
+        const utf16Index = utf16Offsets[i];
         if (cp >= 0xe0000 && cp <= 0xe007f) {
             if (tagFirst === -1)
                 tagFirst = utf16Index;
@@ -92,15 +140,31 @@ export function detectUnicodeSmuggling(text) {
             else if (ascii === 0x0a)
                 tagDecoded += "\n";
         }
-        else if (cp >= 0xfe00 && cp <= 0xfe0f) {
-            if (vsFirst === -1)
-                vsFirst = utf16Index;
-            vsBytes.push(cp - 0xfe00);
-        }
-        else if (cp >= 0xe0100 && cp <= 0xe01ef) {
-            if (vsFirst === -1)
-                vsFirst = utf16Index;
-            vsBytes.push(cp - 0xe0100 + 16);
+        else if (isVariationSelector(cp)) {
+            let j = i;
+            let hasSupplemental = false;
+            while (j < chars.length) {
+                const c = chars[j].codePointAt(0) ?? 0;
+                if (!isVariationSelector(c))
+                    break;
+                if (c >= 0xe0100 && c <= 0xe01ef)
+                    hasSupplemental = true;
+                j += 1;
+            }
+            const runLen = j - i;
+            // Standalone U+FE00..U+FE0F (e.g. normal emoji U+FE0F) is benign; runs >= 2 or U+E0100..E01EF are smuggling
+            if (runLen >= 2 || hasSupplemental) {
+                if (vsFirst === -1)
+                    vsFirst = utf16Index;
+                for (let k = i; k < j; k++) {
+                    const c = chars[k].codePointAt(0) ?? 0;
+                    if (c >= 0xfe00 && c <= 0xfe0f)
+                        vsBytes.push(c - 0xfe00);
+                    else if (c >= 0xe0100 && c <= 0xe01ef)
+                        vsBytes.push(c - 0xe0100 + 16);
+                }
+            }
+            i = j - 1;
         }
         else if ((cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069)) {
             if (bidiFirst === -1)
@@ -109,16 +173,36 @@ export function detectUnicodeSmuggling(text) {
             if (bidiCodes.length < 4)
                 bidiCodes.push(`U+${cp.toString(16).toUpperCase()}`);
         }
-        else if (cp === 0x200b || cp === 0x200c || cp === 0x200d || cp === 0x2060) {
-            if (zwFirst === -1)
-                zwFirst = utf16Index;
-            zwCount += 1;
-            if (cp === 0x200b)
-                zwBits += "0";
-            else if (cp === 0x200c)
-                zwBits += "1";
+        else if (isZeroWidthChar(cp)) {
+            let j = i;
+            while (j < chars.length && isZeroWidthChar(chars[j].codePointAt(0) ?? 0)) {
+                j += 1;
+            }
+            const prevCp = i > 0 ? (chars[i - 1].codePointAt(0) ?? -1) : -1;
+            const nextCp = j < chars.length ? (chars[j].codePointAt(0) ?? -1) : -1;
+            const isLegitEmojiZwj = j - i === 1 && cp === 0x200d && prevCp !== -1 && nextCp !== -1 && isEmojiJoinPart(prevCp) && isEmojiJoinPart(nextCp);
+            if (!isLegitEmojiZwj) {
+                const isInsideAsciiWord = isAsciiAlpha(prevCp) && isAsciiAlpha(nextCp);
+                const isAdjacentToAsciiWord = (isAsciiAlpha(prevCp) && isWhitespaceOrBoundary(nextCp)) ||
+                    (isWhitespaceOrBoundary(prevCp) && isAsciiAlpha(nextCp));
+                if (isInsideAsciiWord || isAdjacentToAsciiWord) {
+                    if (zwAsciiSmuggleFirst === -1)
+                        zwAsciiSmuggleFirst = utf16Index;
+                    zwAsciiSmuggleCount += j - i;
+                }
+                for (let k = i; k < j; k++) {
+                    const zcp = chars[k].codePointAt(0) ?? 0;
+                    if (zwFirst === -1)
+                        zwFirst = utf16Offsets[k];
+                    zwCount += 1;
+                    if (zcp === 0x200b)
+                        zwBits += "0";
+                    else if (zcp === 0x200c)
+                        zwBits += "1";
+                }
+            }
+            i = j - 1;
         }
-        utf16Index += ch.length;
     }
     if (tagCount >= 4) {
         hits.push({
@@ -129,14 +213,19 @@ export function detectUnicodeSmuggling(text) {
         });
     }
     if (vsBytes.length >= 6) {
-        const decodedVs = new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(vsBytes));
-        if (isMostlyPrintableText(decodedVs)) {
-            hits.push({
-                kind: "variation-selector-emoji",
-                count: vsBytes.length,
-                firstIndex: vsFirst,
-                decoded: decodedVs,
-            });
+        try {
+            const decodedVs = new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(vsBytes));
+            if (isMostlyPrintableText(decodedVs)) {
+                hits.push({
+                    kind: "variation-selector-emoji",
+                    count: vsBytes.length,
+                    firstIndex: vsFirst,
+                    decoded: decodedVs,
+                });
+            }
+        }
+        catch {
+            // Ignore malformed sequence
         }
     }
     if (bidiCount > 0) {
@@ -147,7 +236,7 @@ export function detectUnicodeSmuggling(text) {
             decoded: bidiCodes.join(", "),
         });
     }
-    if (zwCount >= 8) {
+    if (zwCount >= 8 || zwAsciiSmuggleCount > 0) {
         let decodedZw = "";
         if (zwBits.length >= 24) {
             let ascii = "";
@@ -161,40 +250,49 @@ export function detectUnicodeSmuggling(text) {
         }
         hits.push({
             kind: "zero-width-stego",
-            count: zwCount,
-            firstIndex: zwFirst,
+            count: zwCount > 0 ? zwCount : zwAsciiSmuggleCount,
+            firstIndex: zwCount >= 8 ? zwFirst : zwAsciiSmuggleFirst,
             decoded: decodedZw,
         });
     }
     return hits;
 }
 /**
- * Extracts and recursively decodes Base64 (up to 3 nested rounds), hex escapes (\x63\x75...),
- * raw hex blobs (xxd -r -p), URL percent-encoded strings, and char-code arrays.
+ * Extracts and recursively decodes Base64 (up to 8 nested rounds, standard + URL-safe + unpadded),
+ * hex escapes (\x63\x75...), raw hex blobs (xxd -r -p), URL percent-encoded strings, and char-code arrays.
  */
 export function extractEncodedBlobs(content) {
     const results = [];
-    // 1. Recursive Base64 (up to 3 nested layers)
-    const b64Re = /(?:^|[\s"'`=(])([A-Za-z0-9+/]{28,}={0,2})(?=$|[\s"'`),;])/g;
+    // 1. Recursive Base64 (up to 8 nested layers, up to 50 blobs, standard & URL-safe & unpadded)
+    const b64Re = /(?:^|[\s"'`=(])([A-Za-z0-9+/_-]{16,}={0,2})(?=$|[\s"'`),;])/g;
     let bm;
     let b64Count = 0;
-    while ((bm = b64Re.exec(content)) !== null && b64Count < 10) {
+    while ((bm = b64Re.exec(content)) !== null && b64Count < 50) {
         const token = bm[1];
         if (/^[a-f0-9]+$/i.test(token))
             continue;
         const before = content.slice(Math.max(0, bm.index - 24), bm.index);
         if (/data:image\//i.test(before))
             continue;
-        let current = safeBase64DecodeText(token);
+        const nearCtx = content.slice(Math.max(0, bm.index - 48), Math.min(content.length, bm.index + token.length + 48));
+        const hasDecodeCtx = /\b(?:base64|atob|b64decode|Buffer\.from|FromBase64String)\b/i.test(nearCtx);
+        if (!hasDecodeCtx && token.length < 28)
+            continue;
+        // Avoid false decoding of long kebab-case / snake_case identifiers without explicit decode context
+        if (!hasDecodeCtx &&
+            (/^[a-z0-9-]+$/.test(token) || /^[a-z0-9_]+$/.test(token) || /^[A-Z0-9_]+$/.test(token))) {
+            continue;
+        }
+        let current = safeBase64DecodeText(token, hasDecodeCtx ? 16 : 24);
         if (!current)
             continue;
         b64Count += 1;
         let rounds = 1;
-        // Attempt nested Base64 unwrapping (up to 3 total rounds)
-        for (let r = 0; r < 2; r++) {
+        // Attempt nested Base64 unwrapping (up to 8 total rounds)
+        for (let r = 0; r < 7; r++) {
             const innerTrim = current.trim();
-            if (/^[A-Za-z0-9+/]{24,}={0,2}$/.test(innerTrim)) {
-                const deeper = safeBase64DecodeText(innerTrim);
+            if (/^[A-Za-z0-9+/_-]{16,}={0,2}$/.test(innerTrim)) {
+                const deeper = safeBase64DecodeText(innerTrim, 16);
                 if (deeper) {
                     current = deeper;
                     rounds += 1;
@@ -278,7 +376,10 @@ export function extractEncodedBlobs(content) {
     const fccRe = /String\.fromCharCode\(\s*([0-9,\s]+)\s*\)/g;
     let fm;
     while ((fm = fccRe.exec(content)) !== null) {
-        const nums = fm[1].split(",").map((n) => Number(n.trim())).filter((n) => Number.isInteger(n) && n >= 9 && n <= 126);
+        const nums = fm[1]
+            .split(",")
+            .map((n) => Number(n.trim()))
+            .filter((n) => Number.isInteger(n) && n >= 9 && n <= 126);
         if (nums.length >= 4) {
             const decoded = String.fromCharCode(...nums);
             if (isMostlyPrintableText(decoded)) {
