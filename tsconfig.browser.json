@@ -20,6 +20,7 @@
     "src/scanner.ts",
     "src/sarif.ts",
     "src/github-fetcher.ts",
+    "src/marketplace-triage.ts",
     "src/llm-auditor.ts",
     "src/fixtures.ts",
     "src/redteam-bench.ts"

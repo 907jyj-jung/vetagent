@@ -5,6 +5,10 @@ import { collectLocalAgentFiles } from "./fs-scanner.js";
 import { fetchGitHubAgentFiles, parseGitHubTarget } from "./github-fetcher.js";
 import { evaluatePreToolPayload, runSessionStartHook } from "./hook-runner.js";
 import { runLlmSemanticAudit } from "./llm-auditor.js";
+import {
+  auditMarketplaceCatalog,
+  auditMarketplacePullRequest,
+} from "./marketplace-triage.js";
 import { startVetagentMcp } from "./mcp-server.js";
 import { exportSarif } from "./sarif.js";
 import { sanitizeAgentText, scanVirtualFiles } from "./scanner.js";
@@ -25,13 +29,15 @@ USAGE
            [--token <github-token>]
            [--llm grok|claude|openai|gemini] [--model <id>]
            [--fail-on critical|high|medium]
-  vetagent redteam [--format text|json]    Run 48-case adversarial evasion benchmark (VetAgent vs Naive Regex)
+  vetagent marketplace-pr <pr-number | url> [--repo xai-org/plugin-marketplace] [--token <token>] [--format md|json|text] [--fail-on reject|changes]
+  vetagent marketplace-catalog [owner/repo] [--limit <n>] [--token <token>] [--format md|json]
+  vetagent redteam [--format text|json]    Run 54-case adversarial evasion benchmark (VetAgent vs Naive Regex)
   vetagent sanitize <file> [--write]       Strip invisible Unicode Tag-Block, Variation Selectors, BiDi & Zero-Width chars
   vetagent batch <owner/repo1> <owner/repo2> ... [--token <github-token>] [--format md|json]
   vetagent playground                      Run built-in attack specimens
   vetagent hook session-start              Run Grok Build / Claude Code SessionStart workspace guard hook
   vetagent hook pre-tool                   Run PreToolUse stdin command guard hook
-  vetagent mcp                             Start stdio MCP server (3 tools)
+  vetagent mcp                             Start stdio MCP server (4 tools)
   vetagent --version | -v                  Print engine version
 `;
 
@@ -213,6 +219,96 @@ async function main(): Promise<void> {
   if (cmd === "mcp") {
     parseCommandArgs(rest, new Set(), new Set());
     startVetagentMcp();
+    return;
+  }
+
+  if (cmd === "marketplace-pr" || cmd === "pr") {
+    const parsed = parseCommandArgs(
+      rest,
+      new Set(["--repo", "--token", "--format", "--fail-on"]),
+      new Set(),
+    );
+    const prRef = parsed.positionals[0];
+    if (!prRef) {
+      throw new UsageError(
+        "Usage: vetagent marketplace-pr <pr-number | https://github.com/xai-org/plugin-marketplace/pull/N> [--repo owner/repo] [--format md|json|text]",
+      );
+    }
+    const marketplaceRepo = parsed.values.get("--repo") ?? "xai-org/plugin-marketplace";
+    const token = parsed.values.get("--token") || process.env.GITHUB_TOKEN;
+    const format = (parsed.values.get("--format") ?? "md").toLowerCase();
+    if (format !== "md" && format !== "json" && format !== "text") {
+      throw new UsageError(`Invalid --format value: "${format}". Expected md, json, or text.`);
+    }
+    const failOn = parsed.values.get("--fail-on")?.toLowerCase();
+    if (failOn && failOn !== "reject" && failOn !== "changes") {
+      throw new UsageError(`Invalid --fail-on value: "${failOn}". Expected reject or changes.`);
+    }
+    const report = await auditMarketplacePullRequest(prRef, {
+      marketplaceRepo,
+      token,
+    });
+    if (format === "json") {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(report.reviewMarkdown);
+    }
+    if (
+      (failOn === "reject" && report.overallDecision === "REJECT_SECURITY_RISK") ||
+      (failOn === "changes" && report.overallDecision !== "READY_FOR_REVIEW")
+    ) {
+      process.exit(1);
+    }
+    return;
+  }
+
+  if (cmd === "marketplace-catalog" || cmd === "catalog") {
+    const parsed = parseCommandArgs(
+      rest,
+      new Set(["--limit", "--token", "--format", "--ref"]),
+      new Set(),
+    );
+    const marketplaceRepo = parsed.positionals[0] ?? "xai-org/plugin-marketplace";
+    const token = parsed.values.get("--token") || process.env.GITHUB_TOKEN;
+    const ref = parsed.values.get("--ref") ?? "HEAD";
+    const limitStr = parsed.values.get("--limit");
+    const limit = limitStr ? Number(limitStr) : undefined;
+    if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0)) {
+      throw new UsageError(`Invalid --limit value: "${limitStr}". Expected a positive integer.`);
+    }
+    const format = (parsed.values.get("--format") ?? "md").toLowerCase();
+    if (format !== "md" && format !== "json") {
+      throw new UsageError(`Invalid --format value: "${format}". Expected md or json.`);
+    }
+    const report = await auditMarketplaceCatalog(marketplaceRepo, { token, limit, ref });
+    if (format === "json") {
+      console.log(JSON.stringify(report, null, 2));
+      return;
+    }
+    console.log(
+      `### VetAgent v${report.engineVersion} — \`${report.marketplaceRepo}\` Official Catalog Audit (${report.auditedCount}/${report.totalCatalogPlugins} plugins, ${report.durationMs}ms)`,
+    );
+    console.log(
+      `- **READY_FOR_REVIEW:** ${report.summary.ready} · **NEEDS_CHANGES:** ${report.summary.needsChanges} · **REJECT_SECURITY_RISK:** ${report.summary.reject}\n`,
+    );
+    console.log("| Plugin | Source | SHA / Path | Components | Score | Grade | 7-Gate Triage | Notes |");
+    console.log("| :--- | :--- | :--- | :--- | :---: | :---: | :---: | :--- |");
+    for (const e of report.entries) {
+      const srcLabel = e.sourceOwner && e.sourceRepo ? `${e.sourceOwner}/${e.sourceRepo}` : "local vendored";
+      const shaLabel = e.pinnedSha ? `\`${e.pinnedSha.slice(0, 8)}\`${e.sourceSubdir ? ` (${e.sourceSubdir})` : ""}` : `\`${e.sourceSubdir ?? "-"}\``;
+      const comps =
+        Object.entries(e.extractedIndex.components)
+          .map(([k, arr]) => `${k}:${arr.length}`)
+          .join(" ") || "none";
+      const firstNote =
+        e.gates
+          .filter((g) => g.status !== "PASS")
+          .map((g) => `${g.id.split("_")[0]}:${g.status}`)
+          .join(", ") || "7/7 PASS";
+      console.log(
+        `| \`${e.name}\` | \`${srcLabel}\` | ${shaLabel} | ${comps} | ${e.securityReport.score} | **${e.securityReport.grade}** | \`${e.decision}\` | ${firstNote} |`,
+      );
+    }
     return;
   }
 

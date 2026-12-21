@@ -31,4 +31,25 @@ export { getRedTeamCorpus, runRedTeamBenchmark, type RedTeamBenchmarkReport } fr
 export { collectLocalAgentFiles } from "./fs-scanner.js";
 export { runSessionStartHook, evaluatePreToolPayload, type HookOutcome } from "./hook-runner.js";
 export { handleVetagentMcp, startVetagentMcp } from "./mcp-server.js";
+export {
+  auditMarketplaceCatalog,
+  auditMarketplaceEntryLive,
+  auditMarketplacePullRequest,
+  evaluateMarketplaceEntryStatic,
+  extractPluginComponentsFromVirtualFiles,
+  fetchOpenMarketplacePrs,
+  formatPrReviewMarkdown,
+  parseMarketplacePrInput,
+  type ComplianceGateId,
+  type ComplianceGateResult,
+  type ExtractedPluginComponent,
+  type ExtractedPluginIndexRecord,
+  type MarketplaceCatalog,
+  type MarketplaceCatalogAuditReport,
+  type MarketplaceCatalogEntry,
+  type MarketplaceEntryAudit,
+  type MarketplacePrTriageReport,
+  type MarketplaceTriageDecision,
+  type OpenMarketplacePrSummary,
+} from "./marketplace-triage.js";
 export type * from "./types.js";
