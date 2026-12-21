@@ -84,6 +84,17 @@ No static scanner is a silver bullet. Security teams deploying `vetagent` must a
 
 ---
 
+## Marketplace Triage (v3.0) Limits
+
+- `vetagent marketplace-pr` / `marketplace-catalog` are **reviewer-assist heuristics**, not an approval gate. A `READY_FOR_REVIEW` result does not mean a plugin is safe; it means none of the implemented static checks fired.
+- Only the first ~90 relevant files per plugin are fetched (index-defining files first); very large plugins are partially audited.
+- Brand/ownership (`G2`) uses GitHub account type and domain-stem matching, which can misfire on legitimate personal-account plugins and miss well-disguised look-alikes. Treat it as a prompt for manual verification.
+- Markdown-doc installer commands (`curl ... | sh`) from the vendor's own HTTPS domain are downgraded to warnings; this is a policy choice that an attacker controlling a vendor domain would exploit.
+- Source repos other than `github.com` are not fetched (`G1` warns).
+- The calibration against first-party plugins was done on 37 catalog entries; precision on unseen plugins is unmeasured.
+
+---
+
 ## Why Stage-2 LLM Complements Deterministic Analysis
 
 `vetagent` intentionally splits analysis into two distinct layers rather than relying on an LLM alone:

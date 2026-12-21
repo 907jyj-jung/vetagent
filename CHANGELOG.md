@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.0.0] - 2026-12-21
+
+### Added
+- **`xai-org/plugin-marketplace` 7-Gate triage engine (`src/marketplace-triage.ts`):** audits a PR or the full catalog against the `CONTRIBUTING.md` review dimensions (schema/SHA pinning/reachability/index parity, source legitimacy, CTA keyword/domain hygiene, RCE, exfiltration, least privilege, obfuscation/injection). Includes a TypeScript port of `scripts/plugin_catalog.py` for `plugin-index.json` parity, semantic JSON diffing between PR base and head (immune to reformatting noise), and a paste-ready maintainer review table.
+- **CLI:** `vetagent marketplace-pr <N|url>` and `vetagent marketplace-catalog [owner/repo]`. **MCP:** 4th tool `vet_marketplace_pr`.
+- **`VET-013`:** `package.json` install-time lifecycle RCE (`preinstall`/`install`/`postinstall`/`prepare`) and 1-edit typosquats of protected AI/agent packages. **`VET-014`:** unscoped/wildcard plugin tool hooks, `bash -c`-style shell-exec MCP wrappers, plaintext `http://` MCP, minified sourceless bundles.
+- **Browser app:** new *Grok Marketplace PR & 37-Plugin Radar* tab (live PR audit, open-PR queue, per-plugin live SHA re-verification, offline PASS/REJECT specimens).
+- Regression suite grown to 54 cases (38 attacks + 16 benign); 30/30 tests.
+
+### Empirical results (live, 2026-12-21)
+- All 37 official catalog plugins at pinned SHAs: 37/37 `plugin-index.json` parity, 0 `REJECT_SECURITY_RISK`, 23 `READY_FOR_REVIEW`, 14 `NEEDS_CHANGES`.
+- Calibration note: the first census run produced 13 false `REJECT` verdicts on first-party plugins. Fixes: curl output piped as data into a local script (`| python3 -c`, `| node script.js`) is not RCE; HTTP response variables are not secrets; first-party API endpoints for brand-named keys are not exfiltration; `Netlify.env.get`/`*.example.com` handling; `plugin.json`-declared MCP/hook paths are followed; MCP runner flags like `--prefix` no longer mis-parse as the package. Residual heuristic limits are documented in `THREAT_MODEL.md`.
+
+### Changed
+- Findings for multi-entry JSON rules are de-duplicated per evidence, so minified single-line configs no longer hide additional findings.
+- `package.json` alone no longer yields a fake `A+` for non-agent npm projects (`NO_SURFACES_FOUND`).
+- Plugin `plugin-index.json` regenerated with the new extractor.
+
+---
+
 ## [2.1.1] - 2026-12-21
 
 ### Added

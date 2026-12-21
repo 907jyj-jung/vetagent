@@ -1,0 +1,18 @@
+{
+  "name": "vetagent",
+  "version": "3.0.0",
+  "description": "Supply-chain security auditor, xai-org/plugin-marketplace 7-Gate PR triage engine, and SessionStart/PreToolUse trust guard for Grok Build, Claude Code, and MCP ecosystems.",
+  "author": {
+    "name": "JYJ Jung",
+    "url": "https://github.com/907jyj-jung"
+  },
+  "repository": "https://github.com/907jyj-jung/vetagent",
+  "homepage": "https://907jyj-jung.github.io/vetagent/",
+  "license": "MIT",
+  "keywords": [
+    "vetagent",
+    "vetagent security",
+    "vetagent sarif",
+    "vetagent mcp"
+  ]
+}

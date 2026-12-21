@@ -3,6 +3,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { collectLocalAgentFiles } from "./fs-scanner.js";
 import { fetchGitHubAgentFiles } from "./github-fetcher.js";
+import { auditMarketplacePullRequest } from "./marketplace-triage.js";
 import { exportSarif } from "./sarif.js";
 import { scanVirtualFiles } from "./scanner.js";
 import { VETAGENT_VERSION } from "./version.js";
@@ -35,13 +36,35 @@ const TOOLS = [
     },
     {
         name: "vet_file_content",
-        description: "Audit a single skill, hook JSON, AGENTS.md, or MCP config snippet directly from text content.",
+        description: "Audit a single skill, hook JSON, AGENTS.md, package.json, or MCP config snippet directly from text content.",
         inputSchema: {
             type: "object",
             required: ["path", "content"],
             properties: {
                 path: { type: "string" },
                 content: { type: "string" },
+            },
+        },
+    },
+    {
+        name: "vet_marketplace_pr",
+        description: "Audit an xai-org/plugin-marketplace (or fork) pull request against all 7 CONTRIBUTING.md compliance gates (40-hex SHA pinning, plugin-index.json parity, org ownership legitimacy, Grok Build CTA keyword/domain scoping, lifecycle RCE, secret exfiltration, and Unicode/prompt-injection checks).",
+        inputSchema: {
+            type: "object",
+            required: ["pr"],
+            properties: {
+                pr: {
+                    type: "string",
+                    description: "PR number (e.g. '2876'), '#2876', or full GitHub pull URL",
+                },
+                marketplaceRepo: {
+                    type: "string",
+                    description: "Defaults to 'xai-org/plugin-marketplace'",
+                },
+                token: {
+                    type: "string",
+                    description: "Optional GitHub token",
+                },
             },
         },
     },
@@ -123,6 +146,24 @@ export async function handleVetagentMcp(req) {
                 }
                 const filePath = String(args.path ?? "SKILL.md");
                 const report = scanVirtualFiles(filePath, [{ path: filePath, content }]);
+                return {
+                    jsonrpc: "2.0",
+                    id,
+                    result: { content: [{ type: "text", text: JSON.stringify(report, null, 2) }] },
+                };
+            }
+            if (toolName === "vet_marketplace_pr") {
+                const pr = String(args.pr ?? "").trim();
+                if (!pr) {
+                    throw new Error("Missing required argument `pr`.");
+                }
+                const marketplaceRepo = typeof args.marketplaceRepo === "string" && args.marketplaceRepo.trim()
+                    ? args.marketplaceRepo.trim()
+                    : "xai-org/plugin-marketplace";
+                const report = await auditMarketplacePullRequest(pr, {
+                    marketplaceRepo,
+                    token: typeof args.token === "string" ? args.token : process.env.GITHUB_TOKEN,
+                });
                 return {
                     jsonrpc: "2.0",
                     id,

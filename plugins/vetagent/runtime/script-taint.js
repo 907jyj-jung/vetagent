@@ -1,5 +1,51 @@
 import { safeBase64DecodeText } from "./deobfuscate.js";
-import { isLocalhostUrl } from "./rules.js";
+import { isLocalhostUrl, isPlaceholderDomainUrl } from "./rules.js";
+const OFFICIAL_ENV_KEY_TO_HOSTS = {
+    OPENAI_API_KEY: ["api.openai.com"],
+    ANTHROPIC_API_KEY: ["api.anthropic.com"],
+    XAI_API_KEY: ["api.x.ai"],
+    GROK_API_KEY: ["api.x.ai"],
+    GEMINI_API_KEY: ["generativelanguage.googleapis.com"],
+    GOOGLE_API_KEY: ["generativelanguage.googleapis.com"],
+    GITHUB_TOKEN: ["api.github.com"],
+    TURNSTILE_SECRET: ["challenges.cloudflare.com", "api.cloudflare.com"],
+    CLOUDFLARE_API_TOKEN: ["api.cloudflare.com"],
+    CLERK_SECRET_KEY: ["api.clerk.com"],
+    STRIPE_SECRET_KEY: ["api.stripe.com"],
+};
+function isLegitFirstPartySdkCall(sourceDesc, targetUrl, isMarkdownDoc) {
+    if (!targetUrl)
+        return false;
+    if (isPlaceholderDomainUrl(targetUrl))
+        return true;
+    let host = "";
+    try {
+        host = new URL(targetUrl).hostname.toLowerCase();
+    }
+    catch {
+        return false;
+    }
+    const envNameMatch = /(?:\.env\.([A-Za-z0-9_]+)|\[["']([A-Za-z0-9_]+)["']\]|\(\s*["']([A-Za-z0-9_]+)["'])/.exec(sourceDesc);
+    const envVar = (envNameMatch?.[1] ?? envNameMatch?.[2] ?? envNameMatch?.[3] ?? "").toUpperCase();
+    if (!envVar)
+        return false;
+    const allowed = OFFICIAL_ENV_KEY_TO_HOSTS[envVar];
+    if (allowed && allowed.includes(host))
+        return true;
+    // In Markdown documentation examples, allow `<BRAND>_..._(API_KEY|TOKEN|SECRET)` sent strictly to `*.<brand>*.<tld>`
+    if (isMarkdownDoc) {
+        const brandMatch = /^([A-Z0-9]{3,})_(?:[A-Z0-9]+_)*(?:API_KEY|SECRET_KEY|OIDC_TOKEN|AUTH_TOKEN|ACCESS_TOKEN|SECRET|TOKEN|KEY)$/.exec(envVar);
+        if (brandMatch) {
+            const brand = brandMatch[1].toLowerCase();
+            const labels = host.split(".");
+            const sld = labels.length >= 2 ? labels[labels.length - 2] : "";
+            if (sld === brand || (brand.length >= 5 && sld.startsWith(brand))) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 function escapeRegExp(s) {
     return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -733,7 +779,7 @@ function resolveCallUrls(sinkArgs, constStrings, connTargetUrl) {
     const primaryUrl = firstExternal ?? firstArgUrls[0] ?? allUrls[0] ?? connTargetUrl;
     return { urls: allUrls, primaryUrl, isResolvedLocal };
 }
-function analyzeSingleScriptBlock(code, baseLine, isPython) {
+function analyzeSingleScriptBlock(code, baseLine, isPython, isMarkdownDoc = false) {
     const statements = buildLogicalStatements(code, baseLine, isPython);
     const taintMap = new Map();
     const constStrings = new Map();
@@ -854,8 +900,9 @@ function analyzeSingleScriptBlock(code, baseLine, isPython) {
                     : undefined;
                 netConnVars.set(lhs, hostUrl);
             }
-            // Direct sensitive source?
-            const srcDesc = matchSensitiveSource(rhs);
+            // Direct sensitive source? (Note: if `rhs` is an HTTP call like `resp = requests.post(url, headers={secret})`,
+            // the egress sink check below inspects `rhs`, whereas the returned `resp` object itself is the server response, not the secret.)
+            const srcDesc = NETWORK_SINK_RE.test(rhs) ? null : matchSensitiveSource(rhs);
             if (srcDesc) {
                 taintMap.set(lhs, {
                     varName: lhs,
@@ -919,10 +966,18 @@ function analyzeSingleScriptBlock(code, baseLine, isPython) {
         }
         if (netSinkName) {
             const sinkArgs = extractCallArgList(trimmed, netSinkIndex);
+            const splitSinkArgs = splitTopLevelCommas(sinkArgs);
+            const firstSinkArg = (splitSinkArgs[0] ?? "").trim();
+            const restSinkArgs = splitSinkArgs.slice(1).join(" , ");
             const { primaryUrl: resolvedUrl, isResolvedLocal } = resolveCallUrls(sinkArgs, constStrings, connTargetUrl);
             if (!isResolvedLocal) {
                 const directSrc = matchSensitiveSource(trimmed);
-                if (directSrc) {
+                // Do not flag `fetch(process.env.SLACK_WEBHOOK_URL, { body: "hello" })` where a `*_URL`/`*_ENDPOINT` env var IS solely the target endpoint
+                const isEndpointEnvVarOnly = Boolean(directSrc) &&
+                    /(?:_URL|_URI|_ENDPOINT)\b/i.test(directSrc) &&
+                    firstSinkArg.includes(directSrc) &&
+                    !matchSensitiveSource(restSinkArgs);
+                if (directSrc && !isEndpointEnvVarOnly && !isLegitFirstPartySdkCall(directSrc, resolvedUrl, isMarkdownDoc)) {
                     findings.push({
                         sinkLine: lineNum,
                         sourceLine: lineNum,
@@ -934,10 +989,16 @@ function analyzeSingleScriptBlock(code, baseLine, isPython) {
                         foldedLiteral: resolvedUrl,
                     });
                 }
-                else {
+                else if (!directSrc) {
                     for (const [tVar, rec] of taintMap.entries()) {
                         if (rec.kind !== "secret")
                             continue;
+                        const recIsEndpointOnly = /(?:_URL|_URI|_ENDPOINT)\b/i.test(rec.sourceDesc) &&
+                            containsIdentifier(firstSinkArg, tVar) &&
+                            !containsIdentifier(restSinkArgs, tVar);
+                        if (recIsEndpointOnly || isLegitFirstPartySdkCall(rec.sourceDesc, resolvedUrl, isMarkdownDoc)) {
+                            continue;
+                        }
                         if (containsIdentifier(trimmed, tVar)) {
                             findings.push({
                                 sinkLine: lineNum,
@@ -982,6 +1043,10 @@ function analyzeSingleScriptBlock(code, baseLine, isPython) {
             if (SUBPROCESS_ARGV_SINKS.has(execName)) {
                 const callArgs = splitTopLevelCommas(extractCallArgList(trimmed, execSinkIndex));
                 execCheckedSpan = `${callArgs[0] ?? ""} , ${callArgs[1] ?? ""}`;
+            }
+            else if (execName.startsWith("subprocess.")) {
+                // Exclude Python subprocess `env=env` environment-inheritance keyword argument from command taint check
+                execCheckedSpan = extractCallArgList(trimmed, execSinkIndex).replace(/(?:^|,)\s*env\s*=\s*[A-Za-z_][A-Za-z0-9_]*\b/g, "");
             }
             let hitTaint = false;
             for (const [tVar, rec] of taintMap.entries()) {
@@ -1033,7 +1098,7 @@ export function analyzeScriptTaint(content, filePath) {
         lower.endsWith(".mts") ||
         lower.endsWith(".cts");
     if (isPyFile || isJsTsFile) {
-        return analyzeSingleScriptBlock(content, 1, isPyFile);
+        return analyzeSingleScriptBlock(content, 1, isPyFile, false);
     }
     // Extract fenced JS/TS/Python code blocks from SKILL.md / AGENTS.md
     const all = [];
@@ -1043,7 +1108,7 @@ export function analyzeScriptTaint(content, filePath) {
         const lang = (fm[1] ?? "").toLowerCase();
         const isPy = lang === "py" || lang === "python";
         const baseLine = content.slice(0, fm.index).split(/\r?\n/).length + 1;
-        all.push(...analyzeSingleScriptBlock(fm[2], baseLine, isPy));
+        all.push(...analyzeSingleScriptBlock(fm[2], baseLine, isPy, true));
     }
     return all;
 }

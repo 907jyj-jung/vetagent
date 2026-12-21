@@ -2,23 +2,27 @@
   "version": 1,
   "plugins": {
     "vetagent": {
+      "version": "3.0.0",
       "components": {
-        "skills": [
-          {
-            "name": "vetagent",
-            "description": "Audit any local workspace or remote GitHub plugin/skill repository for supply-chain & prompt-injection threats before trusting it."
-          }
-        ],
         "hooks": [
           {
-            "event": "SessionStart",
-            "description": "Scans active workspace .grok/.claude/.cursor/MCP files in <20ms and warns on CRITICAL findings."
+            "name": "PreToolUse",
+            "description": "Bash|Shell|shell|bash|execute_command|run_command|terminal|sh|exec"
+          },
+          {
+            "name": "SessionStart"
           }
         ],
         "mcpServers": [
           {
             "name": "vetagent",
-            "description": "Exposes vet_github_repo, vet_local_repo, and vet_file_content MCP security auditing tools."
+            "description": "stdio"
+          }
+        ],
+        "skills": [
+          {
+            "name": "vetagent",
+            "description": "Audit any GitHub repository, local workspace, or xai-org/plugin-marketplace PR across 14 supply-chain security rules an…"
           }
         ]
       }
