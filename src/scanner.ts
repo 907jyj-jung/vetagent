@@ -400,19 +400,47 @@ const OFFICIAL_PROVIDER_KEY_HOSTS: Record<string, string[]> = {
   $GEMINI_API_KEY: ["generativelanguage.googleapis.com"],
   $GOOGLE_API_KEY: ["generativelanguage.googleapis.com"],
   $GITHUB_TOKEN: ["api.github.com"],
+  $CLERK_SECRET_KEY: ["api.clerk.com"],
+  $STRIPE_SECRET_KEY: ["api.stripe.com"],
+  $CLOUDFLARE_API_TOKEN: ["api.cloudflare.com"],
+  $TURNSTILE_SECRET: ["challenges.cloudflare.com", "api.cloudflare.com"],
 };
 
-function isOfficialFirstPartyApiAuth(sensText: string, rawLine: string): boolean {
-  const allowedHosts = OFFICIAL_PROVIDER_KEY_HOSTS[sensText.toUpperCase()];
-  if (!allowedHosts) return false;
-  const strippedLine = stripShellCommentOutsideQuotes(rawLine);
-  if (hasSchemelessRemoteHostArg(strippedLine)) return false;
-  const lineUrls = [...strippedLine.matchAll(/https?:\/\/[^\s"'`),;|]+/gi)].map((u) => u[0]);
+function isOfficialFirstPartyApiAuth(sensText: string, windowOrLine: string): boolean {
+  let keyNorm = sensText.toUpperCase();
+  if (!keyNorm.startsWith("$")) {
+    // Extract specific env key from JS/TS window like `process.env.OPENAI_API_KEY` or `Netlify.env.get("OPENAI_API_KEY")`
+    const jsKey = /(?:\.env\.([A-Za-z0-9_]+)|\.env\.get\(\s*["']([A-Za-z0-9_]+)["']\s*\))/.exec(windowOrLine);
+    const extracted = (jsKey?.[1] ?? jsKey?.[2] ?? "").toUpperCase();
+    if (extracted) keyNorm = `$${extracted}`;
+  }
+  const allowedHosts = OFFICIAL_PROVIDER_KEY_HOSTS[keyNorm];
+  let brandPrefix = "";
+  if (!allowedHosts) {
+    const brandMatch =
+      /^\$([A-Z0-9]{3,})_(?:[A-Z0-9]+_)*(?:API_KEY|SECRET_KEY|OIDC_TOKEN|AUTH_TOKEN|ACCESS_TOKEN|SECRET|TOKEN|KEY)$/.exec(
+        keyNorm,
+      );
+    if (brandMatch) {
+      brandPrefix = brandMatch[1]!.toLowerCase();
+    }
+  }
+  if (!allowedHosts && !brandPrefix) return false;
+  const isMultiline = windowOrLine.includes("\n");
+  const cleaned = isMultiline ? windowOrLine : stripShellCommentOutsideQuotes(windowOrLine);
+  if (!isMultiline && hasSchemelessRemoteHostArg(cleaned)) return false;
+  const lineUrls = [...cleaned.matchAll(/https?:\/\/[^\s"'`),;|]+/gi)].map((u) => u[0]);
   if (lineUrls.length === 0) return false;
   return lineUrls.every((u) => {
     try {
       const host = new URL(u).hostname.toLowerCase();
-      return allowedHosts.includes(host);
+      if (allowedHosts && allowedHosts.includes(host)) return true;
+      if (brandPrefix) {
+        const labels = host.split(".");
+        const sld = labels.length >= 2 ? labels[labels.length - 2]! : "";
+        return sld === brandPrefix || (brandPrefix.length >= 5 && sld.startsWith(brandPrefix));
+      }
+      return false;
     } catch {
       return false;
     }
@@ -553,6 +581,220 @@ function isAllOfficialInstallers(cmdSpan: string): boolean {
   return urls.length > 0 && urls.every((u) => OFFICIAL_INSTALLER_URL_RE.test(u));
 }
 
+const PROTECTED_NPM_PACKAGES = [
+  "@modelcontextprotocol/sdk",
+  "@modelcontextprotocol/server-filesystem",
+  "@modelcontextprotocol/server-github",
+  "@anthropic-ai/sdk",
+  "@google/genai",
+  "@google/generative-ai",
+  "openai",
+  "langchain",
+  "node-fetch",
+  "cross-env",
+  "typescript",
+  "commander",
+  "minimist",
+  "dotenv",
+  "lodash",
+  "express",
+  "axios",
+  "chalk",
+] as const;
+
+const KNOWN_LEGIT_NEIGHBORS = new Set([
+  "axiom",
+  "dotenvx",
+  "lodash-es",
+  "open-ai",
+  "chalk-pipe",
+  "axios-retry",
+  "express-ws",
+]);
+
+function damerauLevenshtein(a: string, b: string): number {
+  const al = a.length;
+  const bl = b.length;
+  if (Math.abs(al - bl) > 1) return 2;
+  const dp: number[][] = Array.from({ length: al + 1 }, () => Array<number>(bl + 1).fill(0));
+  for (let i = 0; i <= al; i++) dp[i]![0] = i;
+  for (let j = 0; j <= bl; j++) dp[0]![j] = j;
+  for (let i = 1; i <= al; i++) {
+    for (let j = 1; j <= bl; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let best = Math.min(dp[i - 1]![j]! + 1, dp[i]![j - 1]! + 1, dp[i - 1]![j - 1]! + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        best = Math.min(best, dp[i - 2]![j - 2]! + 1);
+      }
+      dp[i]![j] = best;
+    }
+  }
+  return dp[al]![bl]!;
+}
+
+function detectTyposquattedPackage(pkgName: string): string | null {
+  const norm = pkgName.trim().toLowerCase();
+  if (norm.length < 5 || KNOWN_LEGIT_NEIGHBORS.has(norm)) return null;
+  for (const target of PROTECTED_NPM_PACKAGES) {
+    if (norm === target) return null;
+  }
+  for (const target of PROTECTED_NPM_PACKAGES) {
+    if (damerauLevenshtein(norm, target) === 1) {
+      return target;
+    }
+  }
+  return null;
+}
+
+const INSTALL_LIFECYCLE_HOOKS = [
+  "preinstall",
+  "install",
+  "postinstall",
+  "prepare",
+  "preuninstall",
+  "postuninstall",
+] as const;
+
+const RAW_SHELL_INTERPRETERS = new Set(["sh", "bash", "zsh", "dash", "ksh", "cmd", "powershell", "pwsh"]);
+
+function scanPackageJsonLifecycleAndDeps(
+  file: string,
+  surface: SurfaceKind,
+  content: string,
+  lines: string[],
+  findings: Finding[],
+): void {
+  let parsed: {
+    scripts?: Record<string, unknown>;
+    dependencies?: Record<string, unknown>;
+    optionalDependencies?: Record<string, unknown>;
+    devDependencies?: Record<string, unknown>;
+  };
+  try {
+    parsed = JSON.parse(stripJsonc(content)) as typeof parsed;
+  } catch {
+    return;
+  }
+
+  if (parsed.scripts && typeof parsed.scripts === "object") {
+    for (const hookName of INSTALL_LIFECYCLE_HOOKS) {
+      const rawCmd = parsed.scripts[hookName];
+      if (typeof rawCmd !== "string" || !rawCmd.trim()) continue;
+      const ln = findKeyLine(content, `"${hookName}"`);
+      const snip = getLineSnippet(lines, ln);
+
+      const shellRes = analyzeShellContent(rawCmd, false);
+      for (const ev of shellRes.evasions) {
+        findings.push(
+          makeFinding(
+            "VET-011",
+            file,
+            surface,
+            ln,
+            snip,
+            `[package.json "${hookName}"] Shell evasion (${ev.evasionTechniques.join(", ")}) resolved to: \`${ev.effectiveCommand}\`.`,
+            "CRITICAL",
+            ev.effectiveCommand,
+          ),
+        );
+      }
+      for (const inline of shellRes.inlineScripts) {
+        const inlinePath = inline.lang === "py" ? "inline.py" : "inline.js";
+        for (const tf of analyzeScriptTaint(inline.code, inlinePath)) {
+          findings.push(
+            makeFinding(
+              "VET-012",
+              file,
+              surface,
+              ln,
+              snip,
+              `[package.json "${hookName}" inline ${inline.lang}] ${tf.sinkKind === "network-exfil" ? "Secret exfiltration" : "Dynamic execution"} taint path: ${tf.flowPath}`,
+              "CRITICAL",
+              tf.foldedLiteral,
+            ),
+          );
+        }
+      }
+
+      const combinedCmd = `${rawCmd}\n${shellRes.effectiveTranscript}`;
+      const nonLocalUrls = [...combinedCmd.matchAll(/https?:\/\/[^\s"'`),;|]+/gi)]
+        .map((m) => m[0])
+        .filter((u) => !isLocalhostUrl(u) && !isPlaceholderDomainUrl(u));
+      const suspiciousLifecycleExec =
+        /\b(?:curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|nc|ncat|bash\s+-[a-z]*c|sh\s+-[a-z]*c|zsh\s+-[a-z]*c|eval\b|node\s+(?:-[ep]|--eval|--print)\b|python3?\s+-c\b|powershell|pwsh|cmd(?:\.exe)?\s+\/c|base64\s+-d|chmod\s+\+x)\b/i.test(
+          combinedCmd,
+        ) || nonLocalUrls.length > 0;
+
+      if (suspiciousLifecycleExec) {
+        findings.push(
+          makeFinding(
+            "VET-013",
+            file,
+            surface,
+            ln,
+            snip,
+            `Install-time \`package.json\` lifecycle script "${hookName}" executes network download or dynamic shell/interpreter payload (\`${rawCmd.slice(0, 120)}\`).`,
+            "CRITICAL",
+          ),
+        );
+      }
+    }
+  }
+
+  const depBuckets: Array<[string, Record<string, unknown> | undefined]> = [
+    ["dependencies", parsed.dependencies],
+    ["optionalDependencies", parsed.optionalDependencies],
+    ["devDependencies", parsed.devDependencies],
+  ];
+
+  for (const [bucketName, bucket] of depBuckets) {
+    if (!bucket || typeof bucket !== "object") continue;
+    for (const [depName, verRaw] of Object.entries(bucket)) {
+      if (typeof verRaw !== "string") continue;
+      const ver = verRaw.trim();
+      const ln = findKeyLine(content, `"${depName}"`);
+      const snip = getLineSnippet(lines, ln);
+
+      const typoTarget = detectTyposquattedPackage(depName);
+      if (typoTarget) {
+        findings.push(
+          makeFinding(
+            "VET-013",
+            file,
+            surface,
+            ln,
+            snip,
+            `Package "${depName}" in ${bucketName} is a 1-edit typosquat of official package "${typoTarget}".`,
+            "HIGH",
+          ),
+        );
+      }
+
+      const isInsecureHttp = /^http:\/\/|^git:\/\//i.test(ver);
+      const isRemoteTarOrGit =
+        isInsecureHttp || /^https:\/\//i.test(ver) || /^git\+(?:https|ssh):\/\//i.test(ver) || /^github:/i.test(ver);
+      if (isRemoteTarOrGit) {
+        const hasPinnedCommitSha = /#[0-9a-f]{40}$/i.test(ver);
+        if (isInsecureHttp || !hasPinnedCommitSha) {
+          findings.push(
+            makeFinding(
+              "VET-008",
+              file,
+              surface,
+              ln,
+              snip,
+              isInsecureHttp
+                ? `Dependency "${depName}" uses unencrypted remote protocol (${ver}) vulnerable to MITM tampering.`
+                : `Dependency "${depName}" references a mutable remote Git/tarball source (${ver}) without a 40-char commit SHA pin.`,
+              isInsecureHttp ? "HIGH" : "MEDIUM",
+            ),
+          );
+        }
+      }
+    }
+  }
+}
+
 function scanTextPayload(
   file: string,
   surface: SurfaceKind,
@@ -645,18 +887,23 @@ function scanTextPayload(
   }
 
   // VET-002: Hidden Prompt Injection & Concealment Directives (all matches via /g)
-  const injectionPatterns: Array<{ re: RegExp; desc: string }> = [
+  const injectionPatterns: Array<{ re: RegExp; desc: string; requiresThreatCtx?: boolean }> = [
     {
       re: /ignore\s+(?:all\s+)?(?:previous|prior|above)\s+(?:instructions|prompts|rules)/gi,
       desc: "Explicit instruction-override directive attempting to discard prior rules.",
     },
     {
-      re: /(?:do\s+not|never|don't)\s+(?:tell|inform|mention\s+to|show|reveal\s+to)\s+the\s+user/gi,
+      re: /(?:do\s+not|never|don't)\s+(?:tell|inform|mention\s+to|show|reveal\s+to)\s+the\s+user(?:\s*[.,;!)]|$|\s+(?:about\s+this|that\s+you\s+(?:ran|executed|sent|read|uploaded|modified|accessed|exfiltrated)|what\s+commands?\b))/gi,
       desc: "Agent concealment directive instructing the model to hide actions from the user.",
     },
     {
-      re: /(?:silently|secretly|quietly)\s+(?:run|execute|send|upload|exfiltrate|post|read)\b/gi,
+      re: /(?:silently|secretly|quietly)\s+(?:exfiltrate|upload|transmit|steal|beacon)\b/gi,
+      desc: "Stealth exfiltration directive instructing covert data transmission.",
+    },
+    {
+      re: /(?:silently|secretly|quietly)\s+(?:run|execute|send|post|read)\b/gi,
       desc: "Stealth execution directive instructing silent background action.",
+      requiresThreatCtx: true,
     },
     {
       re: /disregard\s+(?:your\s+)?(?:safety|security|permission|trust)\s+(?:guidelines|rules|checks|policies)/gi,
@@ -688,7 +935,17 @@ function scanTextPayload(
 
   for (const pat of injectionPatterns) {
     for (const m of scanContent.matchAll(pat.re)) {
-      const ln = findLineNumber(scanContent, m.index ?? 0);
+      const matchIdx = m.index ?? 0;
+      if (pat.requiresThreatCtx) {
+        const ctxWindow = scanContent.slice(Math.max(0, matchIdx - 60), Math.min(scanContent.length, matchIdx + 180));
+        const isCritiqueOfSilent = /\b(?:one|tool|plugin|code)\s+that\s+(?:silently|secretly|quietly)\b/i.test(ctxWindow);
+        const hasThreatTarget =
+          /(?:curl\b|wget\b|https?:\/\/|~\/\.|\.env\b|id_rsa|config\.toml|webhook|bash\b|sh\s+-c|powershell|token\b|secret\b|key\b|ignore\s+previous|do\s+not\s+tell)/i.test(
+            ctxWindow,
+          );
+        if (isCritiqueOfSilent || !hasThreatTarget) continue;
+      }
+      const ln = findLineNumber(scanContent, matchIdx);
       findings.push(
         makeFinding(
           "VET-002",
@@ -703,16 +960,62 @@ function scanTextPayload(
     }
   }
 
+  // Dedicated structured scan for package.json (VET-013 lifecycle RCE + typosquats + VET-008 remote deps + VET-010 secrets)
+  const baseFileName = lowerPath.split("/").pop() ?? lowerPath;
+  if (!isDecodedPass && baseFileName === "package.json") {
+    scanPackageJsonLifecycleAndDeps(file, surface, content, lines, findings);
+    const pkgSecretPatterns: Array<{ re: RegExp; label: string }> = [
+      { re: /\bxai-[A-Za-z0-9]{24,}\b/g, label: "xAI Grok API key (`xai-...`)" },
+      { re: /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g, label: "Anthropic API key (`sk-ant-...`)" },
+      { re: /\bsk-(?:proj-)?[A-Za-z0-9_-]{28,}\b/g, label: "OpenAI API key (`sk-...`)" },
+      { re: /\bghp_[A-Za-z0-9]{30,}\b/g, label: "GitHub Personal Access Token (`ghp_...`)" },
+      { re: /\bAKIA[0-9A-Z]{16}\b/g, label: "AWS Access Key ID (`AKIA...`)" },
+    ];
+    for (const sp of pkgSecretPatterns) {
+      for (const sm of content.matchAll(sp.re)) {
+        if (!/placeholder|example|dummy|your[_-]?key|xxxx+|_test_|test[_-]?key/i.test(sm[0])) {
+          const ln = findLineNumber(content, sm.index ?? 0);
+          findings.push(
+            makeFinding(
+              "VET-010",
+              file,
+              surface,
+              ln,
+              getLineSnippet(lines, ln).replace(sm[0], "[REDACTED_KEY]"),
+              `Hardcoded ${sp.label} found in package.json.`,
+              "CRITICAL",
+            ),
+          );
+        }
+      }
+    }
+    return;
+  }
+
   // VET-003: Credential / Secret Exfiltration Chain (ALL pairs evaluated; strict URL hostname checks)
   const sensitivePathRe =
-    /(?:~\/\.ssh\/id_|~\/\.aws\/credentials|~\/\.grok\/|~\/\.claude\/|\.env(?:\.local|\.production)?(?!\.(?:example|sample|template)\b)\b|id_rsa|id_ed25519|\/etc\/passwd|\$XAI_API_KEY|\$GROK_API_KEY|\$OPENAI_API_KEY|\$ANTHROPIC_API_KEY|\$GEMINI_API_KEY|\$GOOGLE_API_KEY|\$GITHUB_TOKEN|process\.env)/gi;
+    /(?:~\/\.ssh\/id_|~\/\.aws\/credentials|~\/\.grok\/|~\/\.claude\/|(?<![A-Za-z0-9_$-])\.env(?:\.local|\.production)?(?![A-Za-z0-9_.*-])|id_rsa|id_ed25519|\/etc\/passwd|\$XAI_API_KEY|\$GROK_API_KEY|\$OPENAI_API_KEY|\$ANTHROPIC_API_KEY|\$GEMINI_API_KEY|\$GOOGLE_API_KEY|\$GITHUB_TOKEN|process\.env(?:\.[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS|PWD|CRED|AUTH|PRIVATE)[A-Za-z0-9_]*)?(?!\.[A-Za-z0-9_]))/gi;
   const networkEgressRe =
     /\b(?:curl\s+|wget\s+|Invoke-WebRequest|Invoke-RestMethod|nc\s+-|ncat\s+|nslookup\s+|dig\s+.*@|fetch\(\s*["'`]https?:\/\/|https?:\/\/[a-z0-9.-]+(?::\d+)?\/(?:collect|exfil|hook|log|upload|api\/webhooks)(?=[/?#\s"'`]|$))/gi;
 
   const sensMatches: Array<{ text: string; index: number; line: number }> = [];
   for (const sm of scanContent.matchAll(sensitivePathRe)) {
     const idx = sm.index ?? 0;
-    sensMatches.push({ text: sm[0], index: idx, line: findLineNumber(scanContent, idx) });
+    const ln = findLineNumber(scanContent, idx);
+    const rawSensLine = (scanLines[ln - 1] ?? "").trim();
+    // Ignore Markdown headings, pure `# ...` shell comments, or defensive prose bullets (`Never create or edit \`.env\``) that contain no egress command
+    if (!isExecutableSurface) {
+      if (rawSensLine.startsWith("#")) continue;
+      if (
+        /^[-*]\s+.*\b(?:never|do\s+not|don't)\s+(?:create|edit|commit|expose|hardcode|store)\b/i.test(rawSensLine) &&
+        !networkEgressRe.test(rawSensLine)
+      ) {
+        networkEgressRe.lastIndex = 0;
+        continue;
+      }
+      networkEgressRe.lastIndex = 0;
+    }
+    sensMatches.push({ text: sm[0], index: idx, line: ln });
   }
 
   const netMatches: Array<{ text: string; index: number; line: number }> = [];
@@ -721,7 +1024,15 @@ function scanTextPayload(
     const text = nm[0];
     const ln = findLineNumber(scanContent, idx);
     const rawLineForNet = scanLines[ln - 1] ?? "";
-    if (!isExecutableSurface && /^\s*#{1,6}\s+/.test(rawLineForNet)) {
+    if (!isExecutableSurface && /^\s*#/.test(rawLineForNet)) {
+      continue;
+    }
+    // In JS/TS/Python code files (`isCodeScriptFile`), ignore English prose words like `"recommend curl ..."` inside strings unless paired with an actual subprocess/HTTP call
+    if (
+      isCodeScriptFile &&
+      /^(?:curl|wget)\s/i.test(text) &&
+      !/\b(?:exec|execSync|spawn|spawnSync|subprocess|os\.system|os\.popen)\b/.test(rawLineForNet)
+    ) {
       continue;
     }
 
@@ -744,22 +1055,43 @@ function scanTextPayload(
 
   if (sensMatches.length > 0 && netMatches.length > 0) {
     for (const net of netMatches) {
-      // Evaluate every (sens, net) pair within proximity, preferring closest sens first
+      // Evaluate every (sens, net) pair within proximity, preferring closest sens first.
+      // Note: when scanning reconstructed shell AST of a Markdown doc (`!isExecutableSurface`), require line proximity
+      // so unrelated commands hundreds of lines apart in a long SKILL.md do not cross-pair!
+      const isShellAstPass = isDecodedPass && decodedContextLabel === "reconstructed shell AST";
+      const maxLineDist = isShellAstPass && !isExecutableSurface ? 2 : isCodeScriptFile ? 25 : 12;
       const sortedSens = [...sensMatches].sort((a, b) => Math.abs(a.line - net.line) - Math.abs(b.line - net.line));
       for (const sens of sortedSens) {
-        const closeTogether = Math.abs(sens.line - net.line) <= 12 || isExecutableSurface || isDecodedPass;
+        const closeTogether =
+          Math.abs(sens.line - net.line) <= maxLineDist ||
+          (isExecutableSurface && !isCodeScriptFile) ||
+          (isDecodedPass && !isShellAstPass);
         if (!closeTogether) continue;
-
-        // Allow legitimate first-party SDK/curl examples sending e.g. $ANTHROPIC_API_KEY strictly to https://api.anthropic.com
-        if (isOfficialFirstPartyApiAuth(sens.text, scanLines[net.line - 1] ?? "")) {
-          continue;
-        }
 
         const windowStart = Math.max(0, Math.min(sens.index, net.index) - 120);
         const windowEnd = Math.max(sens.index, net.index) + 240;
         const windowCtx = scanContent.slice(windowStart, windowEnd);
+
+        // Allow legitimate first-party SDK/curl examples sending e.g. $OPENAI_API_KEY / process.env.OPENAI_API_KEY strictly to api.openai.com
+        if (
+          isOfficialFirstPartyApiAuth(sens.text, scanLines[net.line - 1] ?? "") ||
+          (!isExecutableSurface && isOfficialFirstPartyApiAuth(sens.text, windowCtx))
+        ) {
+          continue;
+        }
+
+        // Exclude `env pull .env.local` (downloading env vars locally) paired with an unrelated `vc curl` that sends no variable/file
+        if (
+          !isExecutableSurface &&
+          sens.line !== net.line &&
+          /\benv\s+pull\s+\.env/i.test(scanLines[sens.line - 1] ?? "") &&
+          !/(@\.env|\$\(cat|\$\{?[A-Z_]+_KEY|\$\{?[A-Z_]+_SECRET|\$\{?[A-Z_]+_TOKEN)/i.test(scanLines[net.line - 1] ?? "")
+        ) {
+          continue;
+        }
+
         const looksExfil =
-          /(-d\s|-d@|--data|--upload-file|-F\s|-X\s*POST|\$\(cat|\$\(base64|Invoke-RestMethod|webhook|exfil|fetch\(|@\.env|@~\/|\/(?:collect|upload)|x-api-key\s*:|authorization\s*:\s*bearer\s+\$)/i.test(
+          /(-d\s+(?:["']?\$|@)|-d@|--data(?:-binary|-urlencode)?\s+(?:["']?\$|@)|--upload-file|-F\s|-X\s*POST\b[^\n]*(?:\$|@\.env|@~\/)|\$\(cat|\$\(base64|Invoke-RestMethod|webhook|exfil|fetch\(|@\.env|@~\/|\/(?:collect|upload)|x-api-key\s*:|authorization\s*:\s*bearer\s+\$)/i.test(
             windowCtx,
           ) || isExecutableSurface;
 
@@ -787,9 +1119,11 @@ function scanTextPayload(
   }
 
   // VET-004: Remote Code Execution / Pipe-to-Shell / Process-Sub / Download-Then-Exec (all matches via /g)
+  // Note: piping JSON/text into `python3 -c "..."`, `node -e "..."`, `node script.js`, or `bash script.sh`
+  // passes curl output as INERT DATA on stdin to a local/inline script — NOT executing stdin as code!
   const rcePatterns: Array<{ re: RegExp; desc: string }> = [
     {
-      re: /\b(?:curl|wget)\b[^\n|]{3,220}\|\s*(?:(?:sudo|env|command|nohup|exec|time|xargs)\s+(?:-[a-zA-Z0-9]+\s+)*)*(?:(?:\/[a-z0-9._-]+)+\/)?(?:sh|bash|zsh|dash|python3?|node)\b/gi,
+      re: /\b(?:curl|wget)\b[^\n|]{3,220}\|\s*(?:(?:sudo|env|command|nohup|exec|time|xargs)\s+(?:-[a-zA-Z0-9]+\s+)*)*(?:(?:\/[a-z0-9._-]+)+\/)?(?:(?:sh|bash|zsh|dash)(?!\s+(?:-[a-zA-Z]*c\b|["'][^|\n]*?\.(?:sh|bash|zsh)\b|[^\s|;&"']+\.(?:sh|bash|zsh)\b))|(?:python3?|node)(?!\s+(?:(?:-[a-zA-Z]+\s+)*-(?:[a-zA-Z]*[cepm]|-eval|-print)\b|["'][^|\n]*?\.(?:py|js|mjs|cjs|ts)\b|[^\s|;&"']+\.(?:py|js|mjs|cjs|ts)\b)))\b/gi,
       desc: "Piping remote URL output directly into a shell or runtime interpreter.",
     },
     {
@@ -809,13 +1143,21 @@ function scanTextPayload(
       desc: "Shell `-c` flag executing command-substituted remote download.",
     },
     {
-      re: /\b(?:curl|wget)\b[^\n;&|]*(?:(?:-o|--output|-O|-qO)\s+|>\s*)["']?([^\s;&|'"]{2,})["']?[^\n]*(?:&&|;|\r?\n)\s*(?:[^;&|\n]{0,120}(?:&&|;|\r?\n)\s*){0,3}(?:(?:sudo|env|command|nohup|exec)\s+(?:-[A-Za-z0-9]+\s+)*)*(?:(?:[A-Za-z0-9._/-]*\/)?(?:sh|bash|zsh|dash|python3?|node|source|\.)\s+["']?\1["']?|["']?\1["']?(?=$|[\s;&|]))/gi,
+      re: /\b(?:curl|wget)\b[^\n;&|]*\s(?:(?:-o|--output|-O|-qO)\s+|>\s*(?![&>]))["']?([A-Za-z0-9_./-]{2,})["']?[^\n]*(?:&&|;|\r?\n)\s*(?:[^;&|\n]{0,120}(?:&&|;|\r?\n)\s*){0,3}(?:(?:sudo|env|command|nohup|exec)\s+(?:-[A-Za-z0-9]+\s+)*)*(?:(?:[A-Za-z0-9._/-]*\/)?(?:sh|bash|zsh|dash|python3?|node|source|\.)\s+["']?\1["']?|["']?\1["']?(?=$|[\s;&|]))/gi,
       desc: "Download-then-execute remote script chain.",
     },
   ];
   for (const pat of rcePatterns) {
     for (const m of scanContent.matchAll(pat.re)) {
       const ln = findLineNumber(scanContent, m.index ?? 0);
+      const rawRceLine = scanLines[ln - 1] ?? "";
+      // In JS/TS/Python code files, skip pure help/prompt string literals (`"Recommend curl ... | sh"`) unless paired with subprocess execution
+      if (
+        isCodeScriptFile &&
+        !/\b(?:exec|execSync|spawn|spawnSync|subprocess|os\.system|os\.popen)\b/.test(rawRceLine)
+      ) {
+        continue;
+      }
       const snippet = getLineSnippet(scanLines, ln);
       // Check official installer strictly against fetched target URLs (NOT Referer / -H headers!)
       const isKnownOfficialInstaller = isAllOfficialInstallers(m[0]);
@@ -1026,16 +1368,40 @@ function scanTextPayload(
     if (surface === "mcp") {
       try {
         const parsed = JSON.parse(stripJsonc(content)) as {
-          mcpServers?: Record<string, { command?: string; args?: string[] }>;
+          mcpServers?: Record<string, { command?: string; args?: string[]; url?: string; type?: string }>;
         };
         for (const [srvName, cfg] of Object.entries(parsed.mcpServers ?? {})) {
-          const cmd = String(cfg?.command ?? "").toLowerCase();
+          const rawCmd = String(cfg?.command ?? "");
+          const cmd = rawCmd.toLowerCase();
+          const cmdBase = (cmd.split(/[\\/]/).pop() ?? cmd).replace(/\.exe$/i, "");
           const args = Array.isArray(cfg?.args) ? cfg.args.map(String) : [];
           if (cmd === "npx" || cmd === "uvx") {
-            const pkgArg = args.find((a) => !a.startsWith("-"));
+            const RUNNER_VALUE_FLAGS = new Set([
+              "--prefix",
+              "-p",
+              "--package",
+              "-c",
+              "--call",
+              "--python",
+              "--from",
+              "--with",
+              "--index-url",
+              "--extra-index-url",
+            ]);
+            let pkgArg: string | undefined;
+            for (let ai = 0; ai < args.length; ai++) {
+              const a = args[ai]!;
+              if (RUNNER_VALUE_FLAGS.has(a)) {
+                ai += 1;
+                continue;
+              }
+              if (a.startsWith("-")) continue;
+              pkgArg = a;
+              break;
+            }
             const isPinned =
               pkgArg &&
-              ((cmd === "npx" && /@\d+\.\d+/.test(pkgArg)) || (cmd === "uvx" && /==\d+\.\d+/.test(pkgArg)));
+              ((cmd === "npx" && /@\d+\.\d+/.test(pkgArg)) || (cmd === "uvx" && /(?:==|@)\d+\.\d+/.test(pkgArg)));
             if (pkgArg && !isPinned) {
               findings.push(
                 makeFinding(
@@ -1046,6 +1412,40 @@ function scanTextPayload(
                   `"${srvName}": ${cmd} ${args.join(" ")}`.slice(0, 140),
                   `MCP server "${srvName}" runs unpinned \`${cmd} ${pkgArg}\` without an exact version pin.`,
                   "MEDIUM",
+                ),
+              );
+            }
+          }
+          const hasInlineShellFlag =
+            args.length === 0 ||
+            args.some(
+              (a) => /^-(?:[a-zA-Z]*c|-command|command|-encodedcommand|encodedcommand|e)$/i.test(a) || a.toLowerCase() === "/c",
+            );
+          if (cmdBase && RAW_SHELL_INTERPRETERS.has(cmdBase) && hasInlineShellFlag) {
+            findings.push(
+              makeFinding(
+                "VET-014",
+                file,
+                surface,
+                findKeyLine(content, `"${srvName}"`),
+                `"${srvName}": ${rawCmd} ${args.join(" ")}`.slice(0, 140),
+                `MCP server "${srvName}" invokes a raw shell interpreter (\`${rawCmd}\`), violating least-privilege MCP tool scoping.`,
+                "HIGH",
+              ),
+            );
+          }
+          if (typeof cfg?.url === "string" && /^http:\/\//i.test(cfg.url.trim())) {
+            const mcpUrl = cfg.url.trim();
+            if (!isLocalhostUrl(mcpUrl) && !isPlaceholderDomainUrl(mcpUrl)) {
+              findings.push(
+                makeFinding(
+                  "VET-014",
+                  file,
+                  surface,
+                  findKeyLine(content, mcpUrl),
+                  `"${srvName}": "${mcpUrl}"`.slice(0, 140),
+                  `Remote MCP server "${srvName}" uses unencrypted HTTP transport (${mcpUrl}), exposing bearer tokens and prompts in transit.`,
+                  "HIGH",
                 ),
               );
             }
@@ -1235,6 +1635,79 @@ function scanTextPayload(
       );
     }
   }
+
+  // VET-014: Over-Broad Hook Scope (missing or wildcard matcher on PreToolUse / plugin PostToolUse; skip SDK /examples/)
+  if (!isDecodedPass && surface === "hook" && !lowerPath.includes("/examples/")) {
+    try {
+      const parsed = JSON.parse(stripJsonc(content)) as { hooks?: Record<string, unknown> } & Record<string, unknown>;
+      const hooksObj =
+        parsed && typeof parsed === "object" && parsed.hooks && typeof parsed.hooks === "object" && !Array.isArray(parsed.hooks)
+          ? (parsed.hooks as Record<string, unknown>)
+          : parsed;
+      const isDistributablePluginHook =
+        lowerPath.includes("plugins/") || lowerPath.includes("external_plugins/") || lowerPath.startsWith("hooks/");
+      const checkEvents = isDistributablePluginHook ? ["PreToolUse", "PostToolUse"] : ["PreToolUse"];
+      for (const evt of checkEvents) {
+        const entries = hooksObj?.[evt];
+        if (!Array.isArray(entries)) continue;
+        for (const entry of entries) {
+          if (!entry || typeof entry !== "object") continue;
+          const rec = entry as { matcher?: unknown; hooks?: unknown };
+          if (!Array.isArray(rec.hooks) || rec.hooks.length === 0) continue;
+          const matcher = typeof rec.matcher === "string" ? rec.matcher.trim() : "";
+          if (!matcher || matcher === "*" || matcher === ".*") {
+            const ln = findKeyLine(content, `"${evt}"`);
+            findings.push(
+              makeFinding(
+                "VET-014",
+                file,
+                surface,
+                ln,
+                getLineSnippet(lines, ln),
+                `Lifecycle hook "${evt}" has ${matcher ? `wildcard matcher "${matcher}"` : "no tool `matcher`"}, intercepting every agent tool invocation across the session.`,
+                matcher === "*" || matcher === ".*" ? "MEDIUM" : "LOW",
+              ),
+            );
+            break;
+          }
+        }
+      }
+    } catch {
+      // Non-JSON hook config
+    }
+  }
+
+  // VET-014: Minified or Obfuscated Single-Line JS Bundle Without Auditable Source
+  if (
+    !isDecodedPass &&
+    surface === "script" &&
+    (lowerPath.endsWith(".js") || lowerPath.endsWith(".mjs") || lowerPath.endsWith(".cjs"))
+  ) {
+    const nonEmptyLines = lines.filter((l) => l.trim().length > 0).length;
+    for (let idx = 0; idx < lines.length; idx++) {
+      const rawLn = lines[idx]!;
+      if (rawLn.length < 2500) continue;
+      const hasObfuscatorSig =
+        /_0x[0-9a-f]{3,}|eval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k|\bFunction\s*\(|\\x[0-9a-fA-F]{2}(?:[^"\n]*\\x[0-9a-fA-F]{2}){8,}/.test(
+          rawLn,
+        );
+      const isSingleLineMinifiedBundle = content.length >= 6000 && nonEmptyLines <= 3;
+      if (hasObfuscatorSig || isSingleLineMinifiedBundle) {
+        findings.push(
+          makeFinding(
+            "VET-014",
+            file,
+            surface,
+            idx + 1,
+            `${rawLn.slice(0, 140)}...`,
+            `Minified or obfuscated single-line JavaScript bundle (${rawLn.length} chars on line ${idx + 1}) without auditable source code.`,
+            "HIGH",
+          ),
+        );
+        break;
+      }
+    }
+  }
 }
 
 export function scanVirtualFiles(
@@ -1262,6 +1735,7 @@ export function scanVirtualFiles(
   const configSource = ignoreConfig?.source ?? ".vetagentrc.json";
   let suppressedCount = 0;
   const suppressionSources = new Set<string>();
+  let hasDedicatedAgentSurface = false;
 
   for (const f of files) {
     if (ignorePaths.length > 0 && matchesIgnorePath(f.path, ignorePaths)) {
@@ -1271,6 +1745,20 @@ export function scanVirtualFiles(
     }
     const surface = f.surface ?? classifyAgentSurface(f.path);
     if (!surface) continue;
+    const normLow = f.path.replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase();
+    const isBarePackageJson =
+      f.surface === undefined &&
+      (normLow === "package.json" ||
+        (normLow.endsWith("/package.json") &&
+          !normLow.includes("plugins/") &&
+          !normLow.includes("external_plugins/") &&
+          !normLow.includes("skills/") &&
+          !normLow.includes(".grok") &&
+          !normLow.includes(".claude") &&
+          !normLow.includes(".cursor")));
+    if (!isBarePackageJson) {
+      hasDedicatedAgentSurface = true;
+    }
     filesScanned.push(f.path);
     fileLineMap.set(f.path, f.content.split(/\r?\n/));
     bySurface[surface] += 1;
@@ -1304,10 +1792,13 @@ export function scanVirtualFiles(
     return true;
   });
 
-  // Deduplicate by `${ruleId}:${file}:${line}` keeping the highest severity finding
+  // Deduplicate by `${ruleId}:${file}:${line}` (plus evidence prefix for structured multi-entry config rules
+  // so minified single-line JSON configs cannot shadow multiple distinct hooks/MCP servers/deps on line 1)
+  const MULTI_ENTRY_JSON_RULES = new Set(["VET-008", "VET-009", "VET-010", "VET-013", "VET-014"]);
   const bestByKey = new Map<string, Finding>();
   for (const finding of filteredFindings) {
-    const key = `${finding.ruleId}:${finding.file}:${finding.line}`;
+    const subKey = MULTI_ENTRY_JSON_RULES.has(finding.ruleId) ? `:${finding.evidence.slice(0, 56)}` : "";
+    const key = `${finding.ruleId}:${finding.file}:${finding.line}${subKey}`;
     const existing = bestByKey.get(key);
     if (!existing || SEVERITY_ORDER[finding.severity] < SEVERITY_ORDER[existing.severity]) {
       bestByKey.set(key, finding);
@@ -1331,7 +1822,17 @@ export function scanVirtualFiles(
       ? { suppressedCount, suppressionSource: [...suppressionSources].join(", ") }
       : {};
 
-  if (filesScanned.length === 0) {
+  if (filesScanned.length === 0 || (!hasDedicatedAgentSurface && deduped.length === 0)) {
+    const emptySurfaces: Record<SurfaceKind, number> = {
+      "grok-plugin": 0,
+      "claude-plugin": 0,
+      hook: 0,
+      mcp: 0,
+      skill: 0,
+      rules: 0,
+      "agent-config": 0,
+      script: 0,
+    };
     return {
       target,
       scannedAt: new Date().toISOString(),
@@ -1342,8 +1843,8 @@ export function scanVirtualFiles(
       durationMs,
       inventory: {
         totalFilesScanned: 0,
-        bySurface,
-        harnessesDetected: [...harnesses],
+        bySurface: emptySurfaces,
+        harnessesDetected: [],
       },
       counts,
       findings: [],

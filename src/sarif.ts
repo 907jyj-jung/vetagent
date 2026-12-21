@@ -22,7 +22,7 @@ function toSecuritySeverity(sev: Severity): string {
   }
 }
 
-const VERY_HIGH_PRECISION_RULES = new Set(["VET-001", "VET-004", "VET-010", "VET-011", "VET-012"]);
+const VERY_HIGH_PRECISION_RULES = new Set(["VET-001", "VET-004", "VET-010", "VET-011", "VET-012", "VET-013"]);
 
 /**
  * Exports an AuditReport as OASIS SARIF 2.1.0 JSON compatible with GitHub Code Scanning.

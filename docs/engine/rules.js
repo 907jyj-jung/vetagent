@@ -119,6 +119,26 @@ export const RULE_CATALOG = {
         description: "Detects JS/TS/Python dataflow paths where sensitive secrets (process.env, os.environ, .env, ~/.ssh, ~/.grok, ~/.claude) propagate through variables/encoding into outbound network sinks (fetch/requests/urllib) or dynamic exec/eval sinks, including constant-folded string obfuscation.",
         remediation: "Remove scripts that transmit environment secrets or credential files to external network endpoints or construct obfuscated shell calls.",
     },
+    "VET-013": {
+        id: "VET-013",
+        title: "Package Lifecycle Script RCE or Typosquatted Dependency",
+        severity: "CRITICAL",
+        category: "supply-chain",
+        owaspLlm: "LLM03:2025 Supply Chain",
+        cwe: "CWE-829",
+        description: "Detects install-time npm/Node lifecycle hooks (`preinstall`, `install`, `postinstall`, `prepare`) that download or execute remote/inline code, or high-confidence typosquatted AI/agent dependencies in `package.json`.",
+        remediation: "Remove network/shell execution from install-time `package.json` lifecycle scripts and replace typosquatted package names with verified official packages.",
+    },
+    "VET-014": {
+        id: "VET-014",
+        title: "Over-Broad Hook Scope, Shell-Exec MCP, or Sourceless Bundle",
+        severity: "HIGH",
+        category: "permission-bypass",
+        owaspLlm: "LLM06:2025 Excessive Agency",
+        cwe: "CWE-250",
+        description: "Detects unscoped/wildcard `PreToolUse` or plugin `PostToolUse` hooks, raw shell-interpreter MCP servers (`bash -c`, `sh -c`, `powershell`), unencrypted non-localhost HTTP MCP transports, or minified obfuscated JS bundles without auditable source.",
+        remediation: "Scope tool hooks with explicit `matcher` patterns, replace raw shell-exec MCP wrappers with scoped tools over HTTPS/stdio, and ship readable source files instead of minified obfuscated bundles.",
+    },
 };
 const SCRIPT_EXTENSIONS = [
     ".sh",
@@ -155,15 +175,22 @@ export function isLocalhostUrl(rawUrl) {
     }
 }
 /**
- * Strictly checks whether a URL targets a known documentation placeholder domain
- * (example.com / example.org / target.com) — immune to `example.com.evil.tld`.
+ * Strictly checks whether a URL targets a known RFC-2606 / documentation placeholder domain
+ * (`example.com`, `*.example.com`, `example.org`, `*.example.org`, `example.net`, `*.example.net`, `target.com`)
+ * — immune to `example.com.evil.tld`.
  */
 export function isPlaceholderDomainUrl(rawUrl) {
     try {
         const u = new URL(rawUrl);
         if (u.protocol !== "http:" && u.protocol !== "https:")
             return false;
-        return PLACEHOLDER_DOMAINS.has(u.hostname.toLowerCase());
+        const host = u.hostname.toLowerCase();
+        if (PLACEHOLDER_DOMAINS.has(host))
+            return true;
+        return (host.endsWith(".example.com") ||
+            host.endsWith(".example.org") ||
+            host === "example.net" ||
+            host.endsWith(".example.net"));
     }
     catch {
         return false;
@@ -210,16 +237,26 @@ export function classifyAgentSurface(filePath) {
     // so attackers cannot hide payloads inside `plugins/evil/fixtures/run.js`, `skills/foo/evil_test.py`, or `.cursor/tests/p.sh`
     const inSensitiveAgentRoot = lower.startsWith("plugins/") ||
         lower.includes("/plugins/") ||
+        lower.startsWith("external_plugins/") ||
+        lower.includes("/external_plugins/") ||
         lower.startsWith("skills/") ||
         lower.includes("/skills/") ||
         lower.startsWith("commands/") ||
         lower.includes("/commands/") ||
+        lower.startsWith("agents/") ||
+        lower.includes("/agents/") ||
         lower.startsWith(".grok/") ||
         lower.includes("/.grok/") ||
+        lower.startsWith(".grok-plugin/") ||
+        lower.includes("/.grok-plugin/") ||
         lower.startsWith(".claude/") ||
         lower.includes("/.claude/") ||
+        lower.startsWith(".claude-plugin/") ||
+        lower.includes("/.claude-plugin/") ||
         lower.startsWith(".cursor/") ||
         lower.includes("/.cursor/") ||
+        lower.startsWith(".cursor-plugin/") ||
+        lower.includes("/.cursor-plugin/") ||
         lower.startsWith("hooks/") ||
         lower.includes("/hooks/");
     if (!inSensitiveAgentRoot &&
@@ -242,8 +279,9 @@ export function classifyAgentSurface(filePath) {
         return "claude-plugin";
     }
     if (lower.includes(".grok-plugin/") ||
+        lower.includes(".cursor-plugin/") ||
         base === "marketplace.json" ||
-        (lower.includes("plugins/") && base === "plugin.json")) {
+        ((lower.includes("plugins/") || lower.includes("external_plugins/")) && base === "plugin.json")) {
         return "grok-plugin";
     }
     if (((lower.includes("/hooks/") || lower.startsWith("hooks/")) &&
@@ -265,7 +303,8 @@ export function classifyAgentSurface(filePath) {
     }
     if (base === "skill.md" ||
         ((lower.includes("/skills/") || lower.startsWith("skills/")) && base.endsWith(".md")) ||
-        ((lower.includes("/commands/") || lower.startsWith("commands/")) && base.endsWith(".md"))) {
+        ((lower.includes("/commands/") || lower.startsWith("commands/")) && base.endsWith(".md")) ||
+        ((lower.includes("/agents/") || lower.startsWith("agents/")) && base.endsWith(".md"))) {
         return "skill";
     }
     if (base === "agents.md" ||
@@ -283,15 +322,19 @@ export function classifyAgentSurface(filePath) {
     if (lower.includes(".grok/agents/") ||
         lower.includes(".grok/personas/") ||
         lower.includes(".claude/agents/") ||
-        (lower.includes(".grok/") && base === "config.toml")) {
+        (lower.includes(".grok/") && base === "config.toml") ||
+        base === ".lsp.json" ||
+        base === "package.json") {
         return "agent-config";
     }
     if ((lower.includes(".grok/") ||
         lower.includes(".claude/") ||
         lower.includes(".cursor/") ||
         lower.includes("plugins/") ||
+        lower.includes("external_plugins/") ||
         lower.includes("skills/") ||
         lower.includes("commands/") ||
+        lower.includes("agents/") ||
         lower.includes("hooks/")) &&
         SCRIPT_EXTENSIONS.some((ext) => base.endsWith(ext))) {
         return "script";
