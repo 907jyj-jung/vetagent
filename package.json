@@ -40,7 +40,7 @@
     "grok-plugin",
     "typescript"
   ],
-  "author": "JYJ Jung <https://github.com/injaej>",
+  "author": "injaej <https://github.com/injaej>",
   "license": "MIT",
   "repository": {
     "type": "git",

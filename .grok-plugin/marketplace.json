@@ -2,7 +2,7 @@
   "name": "VetAgent Security Marketplace",
   "description": "Supply-chain security scanner, xai-org/plugin-marketplace 7-Gate PR triage auditor, prompt-injection detector, and workspace trust guard for Grok Build, Claude Code, Codex, and Cursor.",
   "owner": {
-    "name": "JYJ Jung (@injaej)",
+    "name": "injaej",
     "url": "https://github.com/injaej"
   },
   "plugins": [

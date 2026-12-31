@@ -3,7 +3,7 @@
   "version": "3.0.0",
   "description": "Supply-chain security auditor, xai-org/plugin-marketplace 7-Gate PR triage engine, and SessionStart/PreToolUse trust guard for Grok Build, Claude Code, and MCP ecosystems.",
   "author": {
-    "name": "JYJ Jung",
+    "name": "injaej",
     "url": "https://github.com/injaej"
   },
   "repository": "https://github.com/injaej/vetagent",
