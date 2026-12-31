@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>VetAgent v3.0.0 — Grok Marketplace 7-Gate PR Triage, Shell AST &amp; Dataflow Taint Security Engine</title>
   <meta name="description" content="Audit any xai-org/plugin-marketplace PR across all 7 CONTRIBUTING.md gates or vet any GitHub repository's Grok Build, Claude Code, Codex, or Cursor skills, plugins, hooks, package.json lifecycle scripts, and MCP servers 100% client-side." />
-  <link rel="canonical" href="https://907jyj-jung.github.io/vetagent/" />
+  <link rel="canonical" href="https://injaej.github.io/vetagent/" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareSourceCode",
     "name": "vetagent",
     "description": "Zero-dependency supply-chain security scanner, xai-org/plugin-marketplace 7-Gate PR compliance auditor, Unicode sanitizer, and workspace trust guard for Grok Build, Claude Code, Codex, and Cursor.",
-    "codeRepository": "https://github.com/907jyj-jung/vetagent",
+    "codeRepository": "https://github.com/injaej/vetagent",
     "programmingLanguage": "TypeScript",
     "runtimePlatform": "Node.js / Browser",
     "license": "https://opensource.org/licenses/MIT",
     "version": "3.0.0",
-    "author": { "@type": "Person", "name": "JYJ Jung", "url": "https://github.com/907jyj-jung" }
+    "author": { "@type": "Person", "name": "JYJ Jung", "url": "https://github.com/injaej" }
   }
   </script>
   <style>
@@ -225,14 +225,14 @@
 <body>
   <div class="wrap">
     <nav>
-      <a class="brand" href="https://907jyj-jung.github.io/vetagent/">
+      <a class="brand" href="https://injaej.github.io/vetagent/">
         <span class="shield-dot"></span>
         <span>VETAGENT v3.0.0</span>
       </a>
       <div class="links">
-        <a href="https://github.com/907jyj-jung/vetagent">GitHub Source ↗</a>
-        <a href="https://github.com/907jyj-jung/vetagent/releases">Releases</a>
-        <a href="https://907jyj-jung.github.io/">@907jyj-jung Lab</a>
+        <a href="https://github.com/injaej/vetagent">GitHub Source ↗</a>
+        <a href="https://github.com/injaej/vetagent/releases">Releases</a>
+        <a href="https://injaej.github.io/">@injaej Lab</a>
       </div>
     </nav>
 
@@ -255,7 +255,7 @@
       <div class="quick-bar">
         <span class="quick-label">Live Real Repos:</span>
         <button class="chip-btn" data-repo="xai-org/grok-build">xai-org/grok-build</button>
-        <button class="chip-btn" data-repo="907jyj-jung/vetagent">907jyj-jung/vetagent</button>
+        <button class="chip-btn" data-repo="injaej/vetagent">injaej/vetagent</button>
         <button class="chip-btn" data-repo="kenryu42/cc-safety-net">kenryu42/cc-safety-net</button>
         <button class="chip-btn" data-repo="anthropics/claude-code">anthropics/claude-code</button>
         <button class="chip-btn" data-repo="google-gemini/gemini-cli">google-gemini/gemini-cli</button>
@@ -309,7 +309,7 @@
 
           <div class="card">
             <h2>Install in Grok Build</h2>
-            <pre class="install-cmd" id="grok-cmd">grok plugin marketplace add 907jyj-jung/vetagent
+            <pre class="install-cmd" id="grok-cmd">grok plugin marketplace add injaej/vetagent
 grok plugin install vetagent --trust</pre>
             <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
               <button id="btn-copy-grok" class="btn btn-ghost">Copy Install Cmd</button>
@@ -444,7 +444,7 @@ grok plugin install vetagent --trust</pre>
 
     <footer>
       <span>VetAgent v3.0.0 · 14 Rules · 7-Gate Grok Marketplace PR Engine · Shell AST + JS/Py Taint · Zero Runtime Deps · MIT</span>
-      <span>Built by <a href="https://github.com/907jyj-jung">@907jyj-jung</a> · All browser scans run 100% client-side.</span>
+      <span>Built by <a href="https://github.com/injaej">@injaej</a> · All browser scans run 100% client-side.</span>
     </footer>
   </div>
 
@@ -480,8 +480,8 @@ grok plugin install vetagent --trust</pre>
       { repo: "Nanako0129/sepia", files: 28, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
       { repo: "davepoon/buildwithclaude", files: 40, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
       { repo: "michael-denyer/pstack-claude", files: 40, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
-      { repo: "907jyj-jung/vetagent", files: 26, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
-      { repo: "907jyj-jung/binoracle", files: 2, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
+      { repo: "injaej/vetagent", files: 26, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
+      { repo: "injaej/binoracle", files: 2, score: 100, grade: "A+", verdict: "SAFE_TO_TRUST", top: "None" },
       { repo: "Piebald-AI/claude-code-lsps", files: 39, score: 92, grade: "A", verdict: "REVIEW_RECOMMENDED", top: "VET-008 (MEDIUM)" },
       { repo: "modelcontextprotocol/servers", files: 20, score: 91, grade: "A", verdict: "SAFE_TO_TRUST", top: "VET-008 (LOW)" },
       { repo: "kenryu42/cc-safety-net", files: 39, score: 90, grade: "A", verdict: "SAFE_TO_TRUST", top: "VET-014 (LOW)" },
@@ -782,22 +782,22 @@ grok plugin install vetagent --trust</pre>
             name: "vetagent",
             description: "Zero-dependency supply-chain security scanner, 7-Gate marketplace PR auditor, and workspace trust guard for Grok Build.",
             category: "security",
-            source: { source: "url", url: "https://github.com/907jyj-jung/vetagent.git", sha, path: "plugins/vetagent" },
-            homepage: "https://907jyj-jung.github.io/vetagent/",
+            source: { source: "url", url: "https://github.com/injaej/vetagent.git", sha, path: "plugins/vetagent" },
+            homepage: "https://injaej.github.io/vetagent/",
             license: "MIT",
             keywords: ["vetagent", "vetagent security", "vetagent sarif", "vetagent mcp"],
-            domains: ["907jyj-jung.github.io"],
+            domains: ["injaej.github.io"],
           },
           files,
-          { changeType: "ADDED", sourceOwner: "907jyj-jung", sourceRepo: "vetagent", sourceOwnerType: "User", commitReachable: true, committedIndexRecord: idx, checkIndexParity: true },
+          { changeType: "ADDED", sourceOwner: "injaej", sourceRepo: "vetagent", sourceOwnerType: "User", commitReachable: true, committedIndexRecord: idx, checkIndexParity: true },
         );
         renderPrTriageReport({
           engineVersion: "3.0.0",
           marketplaceRepo: "xai-org/plugin-marketplace",
           prNumber: 3000,
           prTitle: "feat(marketplace): add vetagent supply-chain security & PR triage plugin",
-          prUrl: "https://github.com/907jyj-jung/vetagent",
-          prAuthor: "907jyj-jung",
+          prUrl: "https://github.com/injaej/vetagent",
+          prAuthor: "injaej",
           prState: "open",
           baseSha: "main",
           headSha: sha,
@@ -1132,7 +1132,7 @@ grok plugin install vetagent --trust</pre>
       const isNoSurface = currentReport.verdict === "NO_SURFACES_FOUND";
       const color = isNoSurface ? "64748b" : currentReport.score >= 85 ? "22c55e" : currentReport.score >= 60 ? "f59e0b" : "ef4444";
       const badgeLabel = isNoSurface ? "N/A" : `${currentReport.grade} (${currentReport.score}/100)`;
-      const md = `[![VetAgent ${currentReport.grade}](https://img.shields.io/badge/VetAgent-${encodeURIComponent(badgeLabel)}-${color}?style=flat-square)](https://907jyj-jung.github.io/vetagent/?repo=${encodeURIComponent(currentReport.target)})`;
+      const md = `[![VetAgent ${currentReport.grade}](https://img.shields.io/badge/VetAgent-${encodeURIComponent(badgeLabel)}-${color}?style=flat-square)](https://injaej.github.io/vetagent/?repo=${encodeURIComponent(currentReport.target)})`;
       navigator.clipboard.writeText(md);
       setStatus("Copied VetAgent Trust Badge Markdown to clipboard.");
     };

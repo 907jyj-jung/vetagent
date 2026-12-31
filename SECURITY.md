@@ -27,7 +27,7 @@ We welcome private vulnerability and detection-bypass reports covering:
 Please **do not** disclose undisclosed vulnerabilities or high-impact detection bypasses in public GitHub Issues.
 
 Report privately via **GitHub Security Advisories**:
-- **[Open a Private Security Advisory on `907jyj-jung/vetagent`](https://github.com/907jyj-jung/vetagent/security/advisories/new)**
+- **[Open a Private Security Advisory on `injaej/vetagent`](https://github.com/injaej/vetagent/security/advisories/new)**
 
 Please include:
 1. A concise description of the bypass or vulnerability and its security impact.

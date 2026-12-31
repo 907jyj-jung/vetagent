@@ -40,13 +40,13 @@
     "grok-plugin",
     "typescript"
   ],
-  "author": "JYJ Jung <https://github.com/907jyj-jung>",
+  "author": "JYJ Jung <https://github.com/injaej>",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/907jyj-jung/vetagent.git"
+    "url": "https://github.com/injaej/vetagent.git"
   },
-  "homepage": "https://907jyj-jung.github.io/vetagent/",
+  "homepage": "https://injaej.github.io/vetagent/",
   "engines": {
     "node": ">=20.0.0"
   },

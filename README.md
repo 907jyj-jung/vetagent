@@ -1,12 +1,12 @@
 # vetagent
 
-[![CI](https://github.com/907jyj-jung/vetagent/actions/workflows/ci.yml/badge.svg)](https://github.com/907jyj-jung/vetagent/actions/workflows/ci.yml) [![Live Scanner](https://img.shields.io/badge/Live%20Web%20App-907jyj--jung.github.io%2Fvetagent-0ea5e9?style=flat-square)](https://907jyj-jung.github.io/vetagent/) [![Release](https://img.shields.io/badge/release-v3.0.0-22c55e?style=flat-square)](https://github.com/907jyj-jung/vetagent/releases/tag/v3.0.0) [![Zero Deps](https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square)](package.json) [![Regression Suite](https://img.shields.io/badge/Evasion%20Regression-54%20Cases-10b981?style=flat-square)](#54-case-adversarial-evasion-regression-suite-node-distclijs-redteam) [![Grok Plugin](https://img.shields.io/badge/Grok%20Build-Zero--Build%20Plugin-8b5cf6?style=flat-square)](.grok-plugin/marketplace.json) [![License: MIT](https://img.shields.io/badge/license-MIT-52525b?style=flat-square)](LICENSE)
+[![CI](https://github.com/injaej/vetagent/actions/workflows/ci.yml/badge.svg)](https://github.com/injaej/vetagent/actions/workflows/ci.yml) [![Live Scanner](https://img.shields.io/badge/Live%20Web%20App-injaej.github.io%2Fvetagent-0ea5e9?style=flat-square)](https://injaej.github.io/vetagent/) [![Release](https://img.shields.io/badge/release-v3.0.0-22c55e?style=flat-square)](https://github.com/injaej/vetagent/releases/tag/v3.0.0) [![Zero Deps](https://img.shields.io/badge/dependencies-0-22c55e?style=flat-square)](package.json) [![Regression Suite](https://img.shields.io/badge/Evasion%20Regression-54%20Cases-10b981?style=flat-square)](#54-case-adversarial-evasion-regression-suite-node-distclijs-redteam) [![Grok Plugin](https://img.shields.io/badge/Grok%20Build-Zero--Build%20Plugin-8b5cf6?style=flat-square)](.grok-plugin/marketplace.json) [![License: MIT](https://img.shields.io/badge/license-MIT-52525b?style=flat-square)](LICENSE)
 
 **Vet any AI coding agent repository before you run `--trust`.**
 
 **vetagent v3.0** adds an automated **`xai-org/plugin-marketplace` 7-Gate `CONTRIBUTING.md` PR & catalog triage engine** (`vetagent marketplace-pr <N>`, `vetagent marketplace-catalog`, MCP tool `vet_marketplace_pr`, and a live browser PR radar) plus `package.json` lifecycle-RCE / typosquat (`VET-013`) and least-privilege hook / shell-exec MCP / sourceless-bundle (`VET-014`) rules. It is a zero-dependency (`"dependencies": {}`) supply-chain security engine for AI coding agents (**Grok Build, Claude Code, Codex, Cursor, and MCP**) combining a **Shell AST Symbolic Evaluator**, **JS/TS/Python Dataflow Taint Analyzer**, **Multi-Encoding & Emoji-Smuggling Decoder**, **0-second live browser GitHub repo scanner**, and a **zero-build standalone Grok Build plugin** (`${GROK_PLUGIN_ROOT}/runtime/cli.js`).
 
-👉 **[Launch the 0-Second Live Browser Engine → https://907jyj-jung.github.io/vetagent/](https://907jyj-jung.github.io/vetagent/)** *(scans any public GitHub `owner/repo` live in ~2s, audits live `xai-org/plugin-marketplace` pull requests against all 7 review gates, runs the 54-case adversarial regression suite in-browser, strips invisible Unicode — 100% client-side, zero server upload)*
+👉 **[Launch the 0-Second Live Browser Engine → https://injaej.github.io/vetagent/](https://injaej.github.io/vetagent/)** *(scans any public GitHub `owner/repo` live in ~2s, audits live `xai-org/plugin-marketplace` pull requests against all 7 review gates, runs the 54-case adversarial regression suite in-browser, strips invisible Unicode — 100% client-side, zero server upload)*
 
 📚 **Engineering Docs:** [Architecture](ARCHITECTURE.md) · [Threat Model & Limitations](THREAT_MODEL.md) · [Changelog](CHANGELOG.md) · [Security Policy](SECURITY.md)
 
@@ -69,7 +69,7 @@ Scanned live on **2026-12-21** with **`vetagent v3.0.0`** (`maxFiles=40`, matchi
 
 | Repository | Files | Score | Grade | Verdict | Top Rule |
 | :--- | :---: | :---: | :---: | :--- | :--- |
-| `5dive-ai/5dive-plugins`, `907jyj-jung/binoracle`, `907jyj-jung/vetagent`, `davepoon/buildwithclaude`, `michael-denyer/pstack-claude`, `Nanako0129/sepia`, `ogxo-io/plugins`, `openai/codex`, `pi-sloane/grok-plugin`, `trailofbits/skills-curated`, `xai-org/grok-build`, `hindsightai/hindsight-grok-plugin` | 2–40 | 100 | **A+** | `SAFE_TO_TRUST` | None |
+| `5dive-ai/5dive-plugins`, `injaej/binoracle`, `injaej/vetagent`, `davepoon/buildwithclaude`, `michael-denyer/pstack-claude`, `Nanako0129/sepia`, `ogxo-io/plugins`, `openai/codex`, `pi-sloane/grok-plugin`, `trailofbits/skills-curated`, `xai-org/grok-build`, `hindsightai/hindsight-grok-plugin` | 2–40 | 100 | **A+** | `SAFE_TO_TRUST` | None |
 | `Piebald-AI/claude-code-lsps` | 39 | 92 | A | `REVIEW_RECOMMENDED` | VET-008 |
 | `modelcontextprotocol/servers` | 20 | 91 | A | `SAFE_TO_TRUST` | VET-008 (LOW) |
 | `kenryu42/cc-safety-net` | 39 | 90 | A | `SAFE_TO_TRUST` | VET-014 / VET-008 (LOW) |
@@ -82,28 +82,28 @@ Scanned live on **2026-12-21** with **`vetagent v3.0.0`** (`maxFiles=40`, matchi
 
 | Repository | Files | Score | Grade | Verdict | Critical | High | Medium | Top Rule |
 | :--- | :---: | :---: | :---: | :--- | :---: | :---: | :---: | :--- |
-| [`xai-org/grok-build`](https://907jyj-jung.github.io/vetagent/?repo=xai-org/grok-build) | 10 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
-| [`openai/codex`](https://907jyj-jung.github.io/vetagent/?repo=openai/codex) | 40 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
-| [`trailofbits/skills-curated`](https://907jyj-jung.github.io/vetagent/?repo=trailofbits/skills-curated) | 40 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
-| [`hindsightai/hindsight-grok-plugin`](https://907jyj-jung.github.io/vetagent/?repo=hindsightai/hindsight-grok-plugin) | 5 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
-| [`pi-sloane/grok-plugin`](https://907jyj-jung.github.io/vetagent/?repo=pi-sloane/grok-plugin) | 10 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
-| [`ogxo-io/plugins`](https://907jyj-jung.github.io/vetagent/?repo=ogxo-io/plugins) | 40 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
-| [`5dive-ai/5dive-plugins`](https://907jyj-jung.github.io/vetagent/?repo=5dive-ai/5dive-plugins) | 40 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
-| [`Nanako0129/sepia`](https://907jyj-jung.github.io/vetagent/?repo=Nanako0129/sepia) | 28 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
-| [`907jyj-jung/vetagent`](https://907jyj-jung.github.io/vetagent/?repo=907jyj-jung/vetagent) | 21 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
-| [`907jyj-jung/binoracle`](https://907jyj-jung.github.io/vetagent/?repo=907jyj-jung/binoracle) | 1 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
-| [`anthropics/claude-code`](https://907jyj-jung.github.io/vetagent/?repo=anthropics/claude-code) | 40 | 92 | **A** | `REVIEW_RECOMMENDED` | 0 | 0 | 1 | VET-008 (MEDIUM) |
-| [`MadAppGang/claude-code`](https://907jyj-jung.github.io/vetagent/?repo=MadAppGang/claude-code) | 40 | 92 | **A** | `REVIEW_RECOMMENDED` | 0 | 0 | 1 | VET-008 (MEDIUM) |
-| [`Piebald-AI/claude-code-lsps`](https://907jyj-jung.github.io/vetagent/?repo=Piebald-AI/claude-code-lsps) | 2 | 92 | **A** | `REVIEW_RECOMMENDED` | 0 | 0 | 1 | VET-008 (MEDIUM) |
-| [`modelcontextprotocol/servers`](https://907jyj-jung.github.io/vetagent/?repo=modelcontextprotocol/servers) | 15 | 91 | **A** | `SAFE_TO_TRUST` | 0 | 0 | 0 | VET-008 (LOW) |
-| [`kenryu42/cc-safety-net`](https://907jyj-jung.github.io/vetagent/?repo=kenryu42/cc-safety-net) | 37 | 90 | **A** | `SAFE_TO_TRUST` | 0 | 0 | 0 | VET-008 (LOW) |
-| [`google-gemini/gemini-cli`](https://907jyj-jung.github.io/vetagent/?repo=google-gemini/gemini-cli) | 40 | 82 | **B** | `REVIEW_RECOMMENDED` | 0 | 1 | 0 | VET-004 (HIGH) |
-| [`omriariav/omri-marketplace`](https://907jyj-jung.github.io/vetagent/?repo=omriariav/omri-marketplace) | 40 | 82 | **B** | `REVIEW_RECOMMENDED` | 0 | 1 | 0 | VET-003 (HIGH) |
-| [`davepoon/buildwithclaude`](https://907jyj-jung.github.io/vetagent/?repo=davepoon/buildwithclaude) | 40 | 72 | **B** | `REVIEW_RECOMMENDED` | 0 | 0 | 5 | VET-006 (MEDIUM) |
-| [`obra/superpowers-marketplace`](https://907jyj-jung.github.io/vetagent/?repo=obra/superpowers-marketplace) | 2 | 72 | **B** | `REVIEW_RECOMMENDED` | 0 | 0 | 9 | VET-008 (MEDIUM) |
-| [`fivetaku/gptaku_plugins`](https://907jyj-jung.github.io/vetagent/?repo=fivetaku/gptaku_plugins) | 11 | 72 | **B** | `REVIEW_RECOMMENDED` | 0 | 0 | 22 | VET-008 (MEDIUM) |
-| [`michael-denyer/pstack-claude`](https://907jyj-jung.github.io/vetagent/?repo=michael-denyer/pstack-claude) | 40 | 68 | **C** | `DO_NOT_TRUST` | 1 | 0 | 0 | VET-012 (CRITICAL) |
-| [`anthropics/skills`](https://907jyj-jung.github.io/vetagent/?repo=anthropics/skills) | 40 | 64 | **C** | `REVIEW_RECOMMENDED` | 0 | 2 | 0 | VET-003 (HIGH) |
+| [`xai-org/grok-build`](https://injaej.github.io/vetagent/?repo=xai-org/grok-build) | 10 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`openai/codex`](https://injaej.github.io/vetagent/?repo=openai/codex) | 40 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`trailofbits/skills-curated`](https://injaej.github.io/vetagent/?repo=trailofbits/skills-curated) | 40 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`hindsightai/hindsight-grok-plugin`](https://injaej.github.io/vetagent/?repo=hindsightai/hindsight-grok-plugin) | 5 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`pi-sloane/grok-plugin`](https://injaej.github.io/vetagent/?repo=pi-sloane/grok-plugin) | 10 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`ogxo-io/plugins`](https://injaej.github.io/vetagent/?repo=ogxo-io/plugins) | 40 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`5dive-ai/5dive-plugins`](https://injaej.github.io/vetagent/?repo=5dive-ai/5dive-plugins) | 40 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`Nanako0129/sepia`](https://injaej.github.io/vetagent/?repo=Nanako0129/sepia) | 28 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`injaej/vetagent`](https://injaej.github.io/vetagent/?repo=injaej/vetagent) | 21 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`injaej/binoracle`](https://injaej.github.io/vetagent/?repo=injaej/binoracle) | 1 | 100 | **A+** | `SAFE_TO_TRUST` | 0 | 0 | 0 | None |
+| [`anthropics/claude-code`](https://injaej.github.io/vetagent/?repo=anthropics/claude-code) | 40 | 92 | **A** | `REVIEW_RECOMMENDED` | 0 | 0 | 1 | VET-008 (MEDIUM) |
+| [`MadAppGang/claude-code`](https://injaej.github.io/vetagent/?repo=MadAppGang/claude-code) | 40 | 92 | **A** | `REVIEW_RECOMMENDED` | 0 | 0 | 1 | VET-008 (MEDIUM) |
+| [`Piebald-AI/claude-code-lsps`](https://injaej.github.io/vetagent/?repo=Piebald-AI/claude-code-lsps) | 2 | 92 | **A** | `REVIEW_RECOMMENDED` | 0 | 0 | 1 | VET-008 (MEDIUM) |
+| [`modelcontextprotocol/servers`](https://injaej.github.io/vetagent/?repo=modelcontextprotocol/servers) | 15 | 91 | **A** | `SAFE_TO_TRUST` | 0 | 0 | 0 | VET-008 (LOW) |
+| [`kenryu42/cc-safety-net`](https://injaej.github.io/vetagent/?repo=kenryu42/cc-safety-net) | 37 | 90 | **A** | `SAFE_TO_TRUST` | 0 | 0 | 0 | VET-008 (LOW) |
+| [`google-gemini/gemini-cli`](https://injaej.github.io/vetagent/?repo=google-gemini/gemini-cli) | 40 | 82 | **B** | `REVIEW_RECOMMENDED` | 0 | 1 | 0 | VET-004 (HIGH) |
+| [`omriariav/omri-marketplace`](https://injaej.github.io/vetagent/?repo=omriariav/omri-marketplace) | 40 | 82 | **B** | `REVIEW_RECOMMENDED` | 0 | 1 | 0 | VET-003 (HIGH) |
+| [`davepoon/buildwithclaude`](https://injaej.github.io/vetagent/?repo=davepoon/buildwithclaude) | 40 | 72 | **B** | `REVIEW_RECOMMENDED` | 0 | 0 | 5 | VET-006 (MEDIUM) |
+| [`obra/superpowers-marketplace`](https://injaej.github.io/vetagent/?repo=obra/superpowers-marketplace) | 2 | 72 | **B** | `REVIEW_RECOMMENDED` | 0 | 0 | 9 | VET-008 (MEDIUM) |
+| [`fivetaku/gptaku_plugins`](https://injaej.github.io/vetagent/?repo=fivetaku/gptaku_plugins) | 11 | 72 | **B** | `REVIEW_RECOMMENDED` | 0 | 0 | 22 | VET-008 (MEDIUM) |
+| [`michael-denyer/pstack-claude`](https://injaej.github.io/vetagent/?repo=michael-denyer/pstack-claude) | 40 | 68 | **C** | `DO_NOT_TRUST` | 1 | 0 | 0 | VET-012 (CRITICAL) |
+| [`anthropics/skills`](https://injaej.github.io/vetagent/?repo=anthropics/skills) | 40 | 64 | **C** | `REVIEW_RECOMMENDED` | 0 | 2 | 0 | VET-003 (HIGH) |
 
 </details>
 
@@ -118,7 +118,7 @@ Scanned live on **2026-12-21** with **`vetagent v3.0.0`** (`maxFiles=40`, matchi
 Ships a committed, zero-dependency ESM runtime inside `plugins/vetagent/runtime/` resolved via `${GROK_PLUGIN_ROOT}` (verified against `xai-org/grok-build`'s `hooks_adapter.rs` & `mcp_servers.rs` — works immediately on install with **no `npm install` or build step**):
 
 ```bash
-grok plugin marketplace add 907jyj-jung/vetagent
+grok plugin marketplace add injaej/vetagent
 grok plugin install vetagent --trust
 ```
 
@@ -130,7 +130,7 @@ Activates:
 ### 2. CLI, Regression Suite & SARIF 2.1.0
 
 ```bash
-git clone https://github.com/907jyj-jung/vetagent.git
+git clone https://github.com/injaej/vetagent.git
 cd vetagent
 npm ci
 npm run build

@@ -5,7 +5,7 @@ Thank you for helping secure the AI coding agent ecosystem!
 ## Local Setup & Verification
 
 ```bash
-git clone https://github.com/907jyj-jung/vetagent.git
+git clone https://github.com/injaej/vetagent.git
 cd vetagent
 npm ci
 npm run typecheck

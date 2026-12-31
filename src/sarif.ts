@@ -33,7 +33,7 @@ export function exportSarif(report: AuditReport): Record<string, unknown> {
     name: r.title,
     shortDescription: { text: r.title },
     fullDescription: { text: r.description },
-    helpUri: `https://github.com/907jyj-jung/vetagent#${r.id.toLowerCase()}`,
+    helpUri: `https://github.com/injaej/vetagent#${r.id.toLowerCase()}`,
     help: { text: r.remediation },
     defaultConfiguration: {
       level: toSarifLevel(r.severity),
@@ -81,7 +81,7 @@ export function exportSarif(report: AuditReport): Record<string, unknown> {
           driver: {
             name: "vetagent",
             version: report.engineVersion,
-            informationUri: "https://github.com/907jyj-jung/vetagent",
+            informationUri: "https://github.com/injaej/vetagent",
             rules,
           },
         },

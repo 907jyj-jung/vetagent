@@ -3,9 +3,9 @@
 > Zero-dependency supply-chain security scanner, trust auditor, and native Grok Build plugin for AI coding agents (Grok Build, Claude Code, Codex, Cursor, MCP).
 
 ## Links
-- Live 0-Second Browser Scanner: https://907jyj-jung.github.io/vetagent/
-- Source Repository: https://github.com/907jyj-jung/vetagent
-- Grok Build Plugin Marketplace: `grok plugin marketplace add 907jyj-jung/vetagent && grok plugin install vetagent --trust`
+- Live 0-Second Browser Scanner: https://injaej.github.io/vetagent/
+- Source Repository: https://github.com/injaej/vetagent
+- Grok Build Plugin Marketplace: `grok plugin marketplace add injaej/vetagent && grok plugin install vetagent --trust`
 
 ## Core Capabilities
 - Audits `SKILL.md`, `.grok-plugin/`, `.claude-plugin/`, `hooks.json`, `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, and `.mcp.json`

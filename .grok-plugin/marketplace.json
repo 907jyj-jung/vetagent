@@ -2,8 +2,8 @@
   "name": "VetAgent Security Marketplace",
   "description": "Supply-chain security scanner, xai-org/plugin-marketplace 7-Gate PR triage auditor, prompt-injection detector, and workspace trust guard for Grok Build, Claude Code, Codex, and Cursor.",
   "owner": {
-    "name": "JYJ Jung (@907jyj-jung)",
-    "url": "https://github.com/907jyj-jung"
+    "name": "JYJ Jung (@injaej)",
+    "url": "https://github.com/injaej"
   },
   "plugins": [
     {
@@ -11,7 +11,7 @@
       "version": "3.0.0",
       "description": "Audit third-party skills, plugins, hooks, AGENTS.md rules, package.json lifecycle scripts, MCP configs, and xai-org/plugin-marketplace pull requests for invisible Unicode smuggling, prompt injection, and credential exfiltration before trusting them.",
       "category": "security",
-      "homepage": "https://907jyj-jung.github.io/vetagent/",
+      "homepage": "https://injaej.github.io/vetagent/",
       "license": "MIT",
       "keywords": [
         "vetagent",

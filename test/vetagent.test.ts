@@ -107,7 +107,7 @@ test("VetAgent dogfoods its own repository and Grok Build plugin bundle at 100/1
   const repoRoot = resolve(".");
   const files = collectLocalAgentFiles(repoRoot);
   assert.ok(files.length >= 15, `Expected >=15 native Grok plugin & runtime files, found ${files.length}`);
-  const report = scanVirtualFiles("907jyj-jung/vetagent", files);
+  const report = scanVirtualFiles("injaej/vetagent", files);
   assert.equal(report.score, 100, `Self-audit failed: ${JSON.stringify(report.findings)}`);
   assert.equal(report.grade, "A+");
   assert.equal(report.verdict, "SAFE_TO_TRUST");
@@ -118,8 +118,8 @@ test("VetAgent dogfoods its own repository and Grok Build plugin bundle at 100/1
 
 test("SARIF 2.1.0 export, GitHub target parser, and Grok Build hooks work cleanly", () => {
   assert.deepEqual(parseGitHubTarget("xai-org/grok-build"), { owner: "xai-org", repo: "grok-build", ref: undefined });
-  assert.deepEqual(parseGitHubTarget("https://github.com/907jyj-jung/vetagent"), {
-    owner: "907jyj-jung",
+  assert.deepEqual(parseGitHubTarget("https://github.com/injaej/vetagent"), {
+    owner: "injaej",
     repo: "vetagent",
     ref: undefined,
   });
@@ -1235,19 +1235,19 @@ test("v3.0.0 xai-org/plugin-marketplace 7-Gate Triage Engine, plugin_catalog.py 
       category: "security",
       source: {
         source: "url",
-        url: "https://github.com/907jyj-jung/vetagent.git",
+        url: "https://github.com/injaej/vetagent.git",
         sha: fakeSha,
         path: "plugins/vetagent",
       },
-      homepage: "https://907jyj-jung.github.io/vetagent/",
+      homepage: "https://injaej.github.io/vetagent/",
       license: "MIT",
       keywords: ["vetagent", "vetagent security", "vetagent sarif", "vetagent mcp"],
-      domains: ["907jyj-jung.github.io"],
+      domains: ["injaej.github.io"],
     },
     ownPluginFiles,
     {
       changeType: "ADDED",
-      sourceOwner: "907jyj-jung",
+      sourceOwner: "injaej",
       sourceRepo: "vetagent",
       sourceOwnerType: "User",
       commitReachable: true,
